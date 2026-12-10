@@ -2,7 +2,7 @@
 // Installationsintyg-portal — app.js
 // ==================================================================
 
-const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 const PHOTO_BUCKET = "certificate-photos";
 
 // ---------- Fotokategorier (styr sektion 9 i blanketten) ----------
@@ -76,14 +76,14 @@ async function init() {
 
   await updateSyncBadge();
 
-  const { data: { session } } = await supabase.auth.getSession();
+  const { data: { session } } = await sb.auth.getSession();
   if (session) {
     await loadSessionAndRoute();
   } else {
     showView("auth");
   }
 
-  supabase.auth.onAuthStateChange((event) => {
+  sb.auth.onAuthStateChange((event) => {
     if (event === "SIGNED_OUT") {
       currentUser = null;
       currentProfile = null;
@@ -101,10 +101,10 @@ function registerServiceWorker() {
 }
 
 async function loadSessionAndRoute() {
-  const { data: { user } } = await supabase.auth.getUser();
+  const { data: { user } } = await sb.auth.getUser();
   currentUser = user;
 
-  const { data: profile, error } = await supabase
+  const { data: profile, error } = await sb
     .from("profiles")
     .select("*")
     .eq("id", user.id)
@@ -186,7 +186,7 @@ async function onLogin(e) {
   document.getElementById("authError").classList.add("hidden");
   const email = document.getElementById("loginEmail").value.trim();
   const password = document.getElementById("loginPassword").value;
-  const { error } = await supabase.auth.signInWithPassword({ email, password });
+  const { error } = await sb.auth.signInWithPassword({ email, password });
   if (error) return showAuthError(error.message);
   await loadSessionAndRoute();
 }
@@ -196,7 +196,7 @@ async function onSignup(e) {
   document.getElementById("authError").classList.add("hidden");
   const email = document.getElementById("signupEmail").value.trim();
   const password = document.getElementById("signupPassword").value;
-  const { data, error } = await supabase.auth.signUp({ email, password });
+  const { data, error } = await sb.auth.signUp({ email, password });
   if (error) return showAuthError(error.message);
 
   if (!data.session) {
@@ -216,7 +216,7 @@ async function onCreateOrg(e) {
   const orgNumber = document.getElementById("orgNumber").value.trim();
   const fullName = document.getElementById("orgFullName").value.trim();
 
-  const { data, error } = await supabase.rpc("create_organization", {
+  const { data, error } = await sb.rpc("create_organization", {
     p_name: name, p_org_number: orgNumber, p_full_name: fullName,
   });
   if (error) return showAuthError(error.message);
@@ -237,7 +237,7 @@ async function onJoinOrg(e) {
   const inviteCode = document.getElementById("joinInviteCode").value.trim();
   const fullName = document.getElementById("joinFullName").value.trim();
 
-  const { error } = await supabase.rpc("join_organization", {
+  const { error } = await sb.rpc("join_organization", {
     p_org_number: orgNumber, p_invite_code: inviteCode, p_full_name: fullName,
   });
   if (error) return showAuthError(error.message);
@@ -245,7 +245,7 @@ async function onJoinOrg(e) {
 }
 
 async function onLogout() {
-  await supabase.auth.signOut();
+  await sb.auth.signOut();
 }
 
 // ==================================================================
@@ -281,7 +281,7 @@ async function goToDashboard() {
 }
 
 async function populateOrgFilter() {
-  const { data: orgs } = await supabase.from("organizations").select("id, name").order("name");
+  const { data: orgs } = await sb.from("organizations").select("id, name").order("name");
   const sel = document.getElementById("orgFilterSelect");
   sel.innerHTML = '<option value="">Alla firmor</option>' +
     (orgs || []).map(o => `<option value="${o.id}">${escapeHtml(o.name)}</option>`).join("");
@@ -290,7 +290,7 @@ async function populateOrgFilter() {
 async function loadCertificates() {
   let remote = [];
   if (navigator.onLine) {
-    let query = supabase
+    let query = sb
       .from("certificates")
       .select("id, client_id, status, fastighetsbeteckning, kommun, installationsadress, anlaggningsdatum, updated_at, org_id")
       .order("updated_at", { ascending: false });
@@ -368,7 +368,7 @@ async function openEditor(id, clientId) {
   document.getElementById("gpsStatus").textContent = "";
 
   if (id) {
-    const { data, error } = await supabase.from("certificates").select("*").eq("id", id).single();
+    const { data, error } = await sb.from("certificates").select("*").eq("id", id).single();
     if (error) { alert("Kunde inte hämta intyget: " + error.message); return; }
     currentCertificate = data;
     populateFormData(form, data.form_data || {});
@@ -376,7 +376,7 @@ async function openEditor(id, clientId) {
     updateGpsStatus();
     document.getElementById("btnDeleteCertificate").classList.remove("hidden");
 
-    const { data: photos } = await supabase
+    const { data: photos } = await sb
       .from("certificate_photos")
       .select("*")
       .eq("certificate_id", id);
@@ -470,7 +470,7 @@ async function saveCertificate(markDone) {
   };
 
   if (navigator.onLine) {
-    const { data, error } = await supabase
+    const { data, error } = await sb
       .from("certificates")
       .upsert(payload, { onConflict: "client_id" })
       .select()
@@ -513,7 +513,7 @@ async function saveDraftSilently() {
     fastighetsbeteckning: formData.fastighetsbeteckning || null,
     form_data: formData,
   };
-  const { data, error } = await supabase
+  const { data, error } = await sb
     .from("certificates")
     .upsert(payload, { onConflict: "client_id" })
     .select()
@@ -526,7 +526,7 @@ async function onDeleteCertificate() {
   if (!confirm("Ta bort detta intyg permanent? Detta går inte att ångra.")) return;
 
   if (currentCertificate.id) {
-    const { error } = await supabase.from("certificates").delete().eq("id", currentCertificate.id);
+    const { error } = await sb.from("certificates").delete().eq("id", currentCertificate.id);
     if (error) { alert("Kunde inte ta bort: " + error.message); return; }
   }
   if (currentCertificate.client_id) {
@@ -634,7 +634,7 @@ function renderPhotoThumbnails() {
 }
 
 function photoPublicUrl(path) {
-  const { data } = supabase.storage.from(PHOTO_BUCKET).getPublicUrl(path);
+  const { data } = sb.storage.from(PHOTO_BUCKET).getPublicUrl(path);
   return data.publicUrl;
 }
 
@@ -678,10 +678,10 @@ async function handlePhotoUpload(categoryKey, inputEl) {
 async function uploadPhotoDirect(photoClientId, categoryKey, blob) {
   try {
     const path = `${currentCertificate.org_id}/${currentCertificate.id}/${categoryKey}_${Date.now()}.jpg`;
-    const { error: uploadError } = await supabase.storage.from(PHOTO_BUCKET).upload(path, blob, { contentType: "image/jpeg" });
+    const { error: uploadError } = await sb.storage.from(PHOTO_BUCKET).upload(path, blob, { contentType: "image/jpeg" });
     if (uploadError) throw uploadError;
 
-    const { data: row, error: insertError } = await supabase
+    const { data: row, error: insertError } = await sb
       .from("certificate_photos")
       .upsert({
         client_id: photoClientId,
@@ -709,8 +709,8 @@ async function deletePhoto(photoId) {
   if (!photo) return;
   if (!confirm("Ta bort detta foto?")) return;
 
-  await supabase.storage.from(PHOTO_BUCKET).remove([photo.storage_path]);
-  const { error } = await supabase.from("certificate_photos").delete().eq("id", photoId);
+  await sb.storage.from(PHOTO_BUCKET).remove([photo.storage_path]);
+  const { error } = await sb.from("certificate_photos").delete().eq("id", photoId);
   if (error) { alert("Kunde inte ta bort foto: " + error.message); return; }
 
   currentPhotos = currentPhotos.filter(p => p.id !== photoId);
@@ -806,7 +806,7 @@ async function syncPending() {
     const pendingCerts = await idbGetAll("pending_certificates");
     for (const cert of pendingCerts) {
       try {
-        const { data, error } = await supabase
+        const { data, error } = await sb
           .from("certificates")
           .upsert(cert, { onConflict: "client_id" })
           .select()
@@ -825,7 +825,7 @@ async function syncPending() {
     const pendingPhotos = await idbGetAll("pending_photos");
     for (const photo of pendingPhotos) {
       try {
-        const { data: certRow, error: certErr } = await supabase
+        const { data: certRow, error: certErr } = await sb
           .from("certificates")
           .select("id, org_id")
           .eq("client_id", photo.certificate_client_id)
@@ -833,12 +833,12 @@ async function syncPending() {
         if (certErr || !certRow) continue; // intyget inte synkat ännu, försök igen senare
 
         const path = `${certRow.org_id}/${certRow.id}/${photo.category_key}_${Date.now()}.jpg`;
-        const { error: uploadError } = await supabase.storage
+        const { error: uploadError } = await sb.storage
           .from(PHOTO_BUCKET)
           .upload(path, photo.blob, { contentType: "image/jpeg" });
         if (uploadError) throw uploadError;
 
-        const { error: insertError } = await supabase.from("certificate_photos").upsert({
+        const { error: insertError } = await sb.from("certificate_photos").upsert({
           client_id: photo.client_id,
           certificate_id: certRow.id,
           org_id: certRow.org_id,
@@ -862,7 +862,7 @@ async function syncPending() {
     }
     if (!document.getElementById("view-editor").classList.contains("hidden") && currentCertificate) {
       const { data: freshPhotos } = currentCertificate.id
-        ? await supabase.from("certificate_photos").select("*").eq("certificate_id", currentCertificate.id)
+        ? await sb.from("certificate_photos").select("*").eq("certificate_id", currentCertificate.id)
         : { data: currentPhotos };
       currentPhotos = freshPhotos || currentPhotos;
       currentPendingPhotos = (await idbGetAll("pending_photos").catch(() => []))

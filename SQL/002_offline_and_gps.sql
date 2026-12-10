@@ -20,3 +20,16 @@ create unique index if not exists idx_certificates_client_id
 alter table public.certificate_photos add column if not exists client_id uuid;
 create unique index if not exists idx_photos_client_id
   on public.certificate_photos(client_id) where client_id is not null;
+
+-- ------------------------------------------------------------
+-- Rättning: upsert med onConflict "client_id" kräver ett unikt
+-- index UTAN where-villkor (Postgres kan annars inte matcha
+-- ON CONFLICT (client_id)). NULL räknas ändå aldrig som dubblett.
+-- ------------------------------------------------------------
+drop index if exists public.idx_certificates_client_id;
+create unique index if not exists idx_certificates_client_id_full
+  on public.certificates(client_id);
+
+drop index if exists public.idx_photos_client_id;
+create unique index if not exists idx_photos_client_id_full
+  on public.certificate_photos(client_id);
