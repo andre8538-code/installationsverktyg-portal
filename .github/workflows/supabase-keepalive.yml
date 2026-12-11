@@ -1,0 +1,22 @@
+# Håller Supabase-projektet vaket (gratisplanen pausar efter ~7 dagars inaktivitet).
+# Nyckeln nedan är den publika publishable-nyckeln — den syns ändå i webbläsaren,
+# och raderna skyddas av RLS (svaret blir en tom lista).
+name: Supabase keep-alive (installationsverktyg)
+
+on:
+  schedule:
+    - cron: "17 6 * * 1,4"   # måndag och torsdag 07:17 svensk vintertid
+  workflow_dispatch: {}       # kan även köras manuellt under fliken Actions
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Knacka på databasen
+        run: |
+          code=$(curl -s -o /dev/null -w "%{http_code}" \
+            "https://sponrpxswqjnkighftbn.supabase.co/rest/v1/organizations?select=id&limit=1" \
+            -H "apikey: sb_publishable_opvB2R1EhjDsLdmjM5HtEA_Eenrt_S3" \
+            -H "Authorization: Bearer sb_publishable_opvB2R1EhjDsLdmjM5HtEA_Eenrt_S3")
+          echo "HTTP $code"
+          test "$code" = "200"
