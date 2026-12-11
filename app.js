@@ -602,7 +602,7 @@ function buildPhotoGrid() {
           <div class="thumb-row" id="thumbs-${item.key}"></div>
           <label class="add-btn">
             + Lägg till foto
-            <input type="file" accept="image/*" capture="environment" onchange="handlePhotoUpload('${item.key}', this)">
+            <input type="file" accept="image/*" multiple onchange="handlePhotoUpload('${item.key}', this)">
           </label>
         </div>
       `).join("")}
@@ -610,7 +610,18 @@ function buildPhotoGrid() {
   `).join("");
 }
 
-function renderPhotoThumbnails() {
+const signedUrlCache = {};
+
+async function ensureSignedUrls(photos) {
+  const missing = photos.map(p => p.storage_path).filter(path => path && !signedUrlCache[path]);
+  if (!missing.length) return;
+  const { data, error } = await sb.storage.from(PHOTO_BUCKET).createSignedUrls(missing, 60 * 60 * 6);
+  if (error) { console.error(error); return; }
+  (data || []).forEach(d => { if (d.signedUrl) signedUrlCache[d.path] = d.signedUrl; });
+}
+
+async function renderPhotoThumbnails() {
+  await ensureSignedUrls(currentPhotos);
   const byCategory = {};
   currentPhotos.forEach(p => { (byCategory[p.category_key] ||= []).push({ ...p, _pending: false }); });
   currentPendingPhotos.forEach(p => {
@@ -634,15 +645,18 @@ function renderPhotoThumbnails() {
 }
 
 function photoPublicUrl(path) {
-  const { data } = sb.storage.from(PHOTO_BUCKET).getPublicUrl(path);
-  return data.publicUrl;
+  return signedUrlCache[path] || "";
 }
 
 async function handlePhotoUpload(categoryKey, inputEl) {
-  const file = inputEl.files[0];
-  if (!file) return;
+  const files = Array.from(inputEl.files || []);
   inputEl.value = "";
+  for (const file of files) {
+    await uploadOnePhoto(categoryKey, file);
+  }
+}
 
+async function uploadOnePhoto(categoryKey, file) {
   const compressedBlob = await compressImage(file, 1600, 0.75);
   const photoClientId = generateUUID();
 
