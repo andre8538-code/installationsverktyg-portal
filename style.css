@@ -638,3 +638,11 @@ input[type="radio"], input[type="checkbox"] {
 .villkor-drift li { margin-bottom: 0.35rem; }
 .mail-btn { display: block; text-align: center; text-decoration: none; margin-bottom: 0.8rem; }
 .mail-btn.disabled { opacity: 0.45; }
+
+.update-banner {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 1000;
+  padding: 0.9rem 1rem; border: none; cursor: pointer;
+  background: var(--gold, #c9a14a); color: var(--navy, #12264f);
+  font: inherit; font-size: 14px; font-weight: 600; text-align: center;
+}
+@media print { .update-banner { display: none !important; } }

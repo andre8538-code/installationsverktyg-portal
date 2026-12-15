@@ -93,11 +93,29 @@ async function init() {
 }
 
 function registerServiceWorker() {
-  if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("service-worker.js").catch((e) => {
+  if (!("serviceWorker" in navigator)) return;
+  // Fanns en äldre version redan? Då betyder ett byte att en uppdatering har installerats.
+  const hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (hadController) showUpdateBanner();
+  });
+  navigator.serviceWorker.register("service-worker.js")
+    .then((reg) => reg.update().catch(() => {}))
+    .catch((e) => {
       console.warn("Service worker kunde inte registreras:", e.message);
     });
-  }
+}
+
+// Laddar inte om automatiskt, så att ingen tappar det de håller på att fylla i
+function showUpdateBanner() {
+  if (document.getElementById("updateBanner")) return;
+  const bar = document.createElement("button");
+  bar.id = "updateBanner";
+  bar.type = "button";
+  bar.className = "update-banner";
+  bar.textContent = "Ny version finns – spara ditt intyg och tryck här för att ladda om";
+  bar.onclick = () => location.reload();
+  document.body.appendChild(bar);
 }
 
 async function loadSessionAndRoute() {
