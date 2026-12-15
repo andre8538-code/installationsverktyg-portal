@@ -3,7 +3,7 @@
 // misslyckas är det appens egen offline-kö (IndexedDB, se app.js) som tar
 // hand om det, inte service workern.
 
-const CACHE_NAME = "installationsintyg-shell-v11";
+const CACHE_NAME = "installationsintyg-shell-v12";
 const APP_SHELL = [
   "./",
   "./index.html",

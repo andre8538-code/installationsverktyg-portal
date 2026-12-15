@@ -179,6 +179,10 @@ async function buildIntygPdf(onProgress) {
     doc.setDrawColor(225); doc.setLineWidth(0.2); doc.line(M, y - 0.8, W - M, y - 0.8);
   };
   const villkor = () => {
+    if (el.beslut_filnamn.value) {
+      const d = (el.beslut_inlast.value || "").slice(0, 10);
+      row("Tillståndsbeslut", `${el.beslut_filnamn.value}${d ? `, uppladdat ${d}` : ""}${el.beslut_path.value ? " (sparat i systemet)" : ""}`);
+    }
     const list = getVillkor().filter(v => v.grupp === "anlaggande");
     if (!list.length) {
       row("Villkor för anläggandet", el.villkor_last_manuellt.checked
@@ -240,7 +244,7 @@ async function buildIntygPdf(onProgress) {
   const namn = [el.fornamn.value, el.efternamn.value].filter(Boolean).join(" ");
   row("Intygas av", [namn, el.firma.value].filter(Boolean).join(", ") || "–");
   row("Datum", el.datum_underskrift.value || "–");
-  const sigSrc = sigDirty ? sigCanvas.toDataURL("image/png") : (currentCertificate && currentCertificate.signature_data);
+  const sigSrc = currentSignatureData();
   const sig = sigSrc ? await signatureToJpeg(sigSrc) : null;
   if (sig) {
     ensure(32);
@@ -286,11 +290,9 @@ function resetGeneratedPdf() {
 }
 
 async function onCreatePdf() {
-  const el = document.getElementById("certForm").elements;
-  if (!el.arendenr.value.trim() || !el.tillstandsnr.value.trim()) {
-    alert("Fyll i ärendenummer och beslutsnummer först, så att PDF:en och mejlet blir rätt märkta.");
-    return;
-  }
+  // Ett ofullständigt intyg ska inte kunna skickas till kommunen
+  const { problems, missingGroups } = findMissing();
+  if (!showMissing(problems, missingGroups, "Att skapa PDF:en till kommunen")) return;
   const btn = document.getElementById("btnCreatePdf");
   btn.classList.add("disabled");
   setPdfStatus("Skapar PDF…");

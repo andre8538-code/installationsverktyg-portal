@@ -178,6 +178,15 @@ function wireStaticButtons() {
   document.getElementById("btnPrint").onclick = printWithFileName;
   document.getElementById("beslutFile").onchange = (e) => handleBeslutUpload(e.target);
   document.getElementById("btnCreatePdf").onclick = onCreatePdf;
+  document.getElementById("beslutView").onclick = openSavedBeslut;
+  document.querySelector(".sig-reset").addEventListener("click", () => { sigCleared = true; resetGeneratedPdf(); });
+  // Röd markering försvinner när fältet fylls i
+  document.getElementById("certForm").addEventListener("input", (e) => {
+    const g = e.target.closest(".missing"); if (g) g.classList.remove("missing");
+  });
+  document.getElementById("certForm").addEventListener("change", (e) => {
+    const g = e.target.closest(".missing"); if (g) g.classList.remove("missing");
+  });
   document.getElementById("btnSharePdf").onclick = onSharePdf;
   // En redan skapad PDF blir inaktuell så fort något i formuläret ändras
   document.getElementById("certForm").addEventListener("input", () => resetGeneratedPdf());
@@ -540,7 +549,9 @@ async function openEditor(id, clientId) {
   form.reset();
   // Dolda fält återställs inte av reset(), så töm dem uttryckligen
   form.querySelectorAll('input[type="hidden"]').forEach(h => { h.value = ""; });
+  form.querySelectorAll(".missing").forEach(g => g.classList.remove("missing"));
   clearSig();
+  sigCleared = false;
   currentPhotos = [];
   currentPendingPhotos = [];
   document.getElementById("gpsMapLink").classList.add("hidden");
@@ -592,6 +603,7 @@ async function openEditor(id, clientId) {
   setBeslutStatus(form.elements.beslut_filnamn.value
     ? `Inläst: ${form.elements.beslut_filnamn.value}${form.elements.beslut_inlast.value ? " (" + form.elements.beslut_inlast.value.slice(0, 10) + ")" : ""}`
     : "Ladda upp kommunens beslut. Numren, handläggaren och villkoren läses in automatiskt.");
+  document.getElementById("beslutView").classList.toggle("hidden", !form.elements.beslut_path.value);
   renderVillkor();
   updateKommunMail();
   resetGeneratedPdf();
@@ -599,7 +611,7 @@ async function openEditor(id, clientId) {
   showView("editor");
   // Nu syns rutan och har en storlek: ge canvasen rätt mått och rita sparad signatur
   sizeSigCanvas();
-  if (currentCertificate.signature_data && !sigDirty) drawSigFromDataUrl(currentCertificate.signature_data);
+  if (currentCertificate.signature_data && !sigDirty && !sigCleared) drawSigFromDataUrl(currentCertificate.signature_data);
   window.scrollTo(0, 0);
 }
 
@@ -656,7 +668,7 @@ async function saveCertificate(markDone) {
     gps_lng: formData.gps_lng ? parseFloat(formData.gps_lng) : null,
     gps_accuracy_m: formData.gps_accuracy_m ? parseFloat(formData.gps_accuracy_m) : null,
     form_data: formData,
-    signature_data: sigDirty ? sigCanvas.toDataURL("image/png") : (currentCertificate.signature_data || null),
+    signature_data: currentSignatureData(),
     updated_at: new Date().toISOString(),
   };
 
@@ -715,6 +727,8 @@ async function saveDraftSilently() {
 
 async function onDeleteCertificate() {
   if (!confirm("Ta bort detta intyg permanent? Detta går inte att ångra.")) return;
+  const beslutPath = document.getElementById("certForm").elements.beslut_path.value;
+  if (beslutPath) sb.storage.from(PHOTO_BUCKET).remove([beslutPath]).catch(() => {});
 
   if (currentCertificate.id) {
     const { error } = await sb.from("certificates").delete().eq("id", currentCertificate.id);
@@ -780,6 +794,16 @@ async function handleBeslutUpload(input) {
   const form = document.getElementById("certForm");
   setBeslutStatus("Läser beslutet…");
 
+  // Spara en kopia av beslutet, så att det går att visa vilket beslut intyget bygger på
+  let saveNote = "";
+  try {
+    await uploadBeslutFile(file);
+  } catch (e) {
+    console.error(e);
+    form.elements.beslut_path.value = "";
+    saveNote = " Beslutet kunde inte sparas (kräver nät) – ladda upp det igen innan intyget markeras klart.";
+  }
+
   let parsed;
   try {
     parsed = parseBeslutText(await pdfToText(file));
@@ -788,6 +812,7 @@ async function handleBeslutUpload(input) {
     setBeslutStatus(navigator.onLine
       ? "Kunde inte läsa PDF:en. Fyll i numren och bocka i rutan om villkoren för hand."
       : "Inläsningen kräver internet. Fyll i numren för hand, eller ladda upp igen när du har täckning.", true);
+    form.elements.beslut_filnamn.value = file.name;
     showManualVillkor(true);
     return;
   }
@@ -818,10 +843,10 @@ async function handleBeslutUpload(input) {
   if (!parsed.arendenr) missing.push("ärendenummer");
   if (!parsed.beslutsnr) missing.push("beslutsnummer");
   if (!nAnl) missing.push("villkor");
-  setBeslutStatus(missing.length
+  setBeslutStatus((missing.length
     ? `Inläst: ${file.name}. Hittade inte ${missing.join(", ")}. Fyll i det för hand.`
-    : `Inläst: ${file.name}. Ärende ${parsed.arendenr}, beslut ${parsed.beslutsnr}, ${nAnl} villkor för anläggandet.`,
-    missing.length > 0);
+    : `Inläst och sparat: ${file.name}. Ärende ${parsed.arendenr}, beslut ${parsed.beslutsnr}, ${nAnl} villkor för anläggandet.`) + saveNote,
+    missing.length > 0 || !!saveNote);
   if (parsed.fastighet && el.fastighetsbeteckning.value &&
       norm(parsed.fastighet) !== norm(el.fastighetsbeteckning.value)) {
     alert(`Obs! Beslutet gäller ${parsed.fastighet}, men intyget har fastighetsbeteckningen ${el.fastighetsbeteckning.value}. Kontrollera att du har laddat upp rätt beslut.`);
@@ -945,12 +970,41 @@ function kommunMailBody() {
   ].filter((l, i, a) => !(l === "" && a[i - 1] === "")).join("\n");
 }
 
-function validateBeforeDone() {
-  const el = document.getElementById("certForm").elements;
+// Samlar allt som saknas för att intyget ska vara komplett. Används både när
+// intyget markeras klart och innan PDF:en till kommunen skapas.
+function findMissing() {
+  const form = document.getElementById("certForm");
+  const el = form.elements;
   const problems = [];
-  if (!el.arendenr.value.trim()) problems.push("ärendenummer saknas");
-  if (!el.tillstandsnr.value.trim()) problems.push("beslutsnummer saknas");
-  if (!el.beslut_filnamn.value) problems.push("tillståndsbeslutet är inte uppladdat");
+  const missingGroups = [];
+
+  form.querySelectorAll(".field-group").forEach(fg => {
+    if (fg.closest(".no-print") || fg.querySelector("#villkorAnlaggande")) return;
+    if (!fg.querySelector(".req")) return;
+    if (!fieldGroupValue(fg)) {
+      problems.push(`${fieldGroupLabel(fg)} saknas`);
+      missingGroups.push(fg);
+    }
+  });
+  const typ = form.querySelector('input[name="typ_anlaggning"]:checked');
+  if (typ && typ.value === "Annat" && !el.typ_anlaggning_annat.value.trim()) {
+    problems.push("ange vilken typ av anläggning (Annat)");
+    missingGroups.push(el.typ_anlaggning_annat.closest(".field-group"));
+  }
+  if (!currentSignatureData()) {
+    problems.push("underskrift saknas");
+    missingGroups.push(document.getElementById("sigPad").closest(".field-group"));
+  }
+  if (currentPhotos.length + currentPendingPhotos.length === 0) {
+    problems.push("inga foton (kommunen kräver fotodokumentation)");
+    missingGroups.push(document.getElementById("photoCategories"));
+  }
+  if (!el.beslut_path.value) {
+    problems.push(el.beslut_filnamn.value
+      ? "tillståndsbeslutet är inläst men inte sparat – ladda upp det igen när du har nät"
+      : "tillståndsbeslutet är inte uppladdat");
+    missingGroups.push(document.getElementById("beslutFile").closest(".field-group"));
+  }
   const anl = getVillkor().filter(v => v.grupp === "anlaggande");
   if (anl.length) {
     const notOk = anl.filter(v => !v.ok && !isInlamningsVillkor(v)).map(v => v.nr);
@@ -958,11 +1012,58 @@ function validateBeforeDone() {
   } else if (!el.villkor_last_manuellt.checked) {
     problems.push("villkoren för anläggandet är inte bekräftade");
   }
-  if (problems.length) {
-    alert("Intyget kan inte markeras klart än:\n\n• " + problems.join("\n• ") + "\n\nDu kan spara som utkast under tiden.");
-    return false;
+  if (problems.some(p => p.startsWith("villkor"))) {
+    missingGroups.push(document.getElementById("villkorAnlaggande").closest(".field-group"));
   }
-  return true;
+  return { problems, missingGroups };
+}
+
+function showMissing(problems, missingGroups, action) {
+  document.querySelectorAll(".missing").forEach(e => e.classList.remove("missing"));
+  if (!problems.length) return true;
+  missingGroups.forEach(g => g && g.classList.add("missing"));
+  const shown = problems.slice(0, 12);
+  const more = problems.length - shown.length;
+  alert(`${action} går inte än. Det här saknas:\n\n• ` + shown.join("\n• ") +
+    (more > 0 ? `\n• …och ${more} till` : "") +
+    "\n\nFälten är markerade med rött. Du kan spara som utkast under tiden.");
+  const first = missingGroups.find(Boolean);
+  if (first) first.scrollIntoView({ behavior: "smooth", block: "center" });
+  return false;
+}
+
+function validateBeforeDone() {
+  const { problems, missingGroups } = findMissing();
+  return showMissing(problems, missingGroups, "Att markera intyget klart");
+}
+
+function currentSignatureData() {
+  if (sigDirty) return sigCanvas.toDataURL("image/png");
+  if (sigCleared) return null;
+  return (currentCertificate && currentCertificate.signature_data) || null;
+}
+
+// ---------- Spara beslutsfilen ----------
+
+async function uploadBeslutFile(file) {
+  const el = document.getElementById("certForm").elements;
+  const orgId = currentCertificate.org_id;
+  const path = `${orgId}/beslut/${currentCertificate.client_id}_${Date.now()}.pdf`;
+  const { error } = await sb.storage.from(PHOTO_BUCKET).upload(path, file, { contentType: "application/pdf" });
+  if (error) throw error;
+  const old = el.beslut_path.value;
+  el.beslut_path.value = path;
+  if (old && old !== path) sb.storage.from(PHOTO_BUCKET).remove([old]).catch(() => {});
+  document.getElementById("beslutView").classList.remove("hidden");
+}
+
+async function openSavedBeslut(e) {
+  e.preventDefault();
+  const path = document.getElementById("certForm").elements.beslut_path.value;
+  if (!path) return;
+  const { data, error } = await sb.storage.from(PHOTO_BUCKET).createSignedUrl(path, 600);
+  if (error) { alert("Kunde inte öppna beslutet: " + error.message); return; }
+  window.open(data.signedUrl, "_blank");
 }
 
 function printWithFileName() {
@@ -1348,6 +1449,7 @@ async function updateSyncBadge() {
 // ==================================================================
 
 let sigCanvas, sigCtx, sigDrawing = false;
+let sigCleared = false; // användaren har tryckt "nollställ" på en sparad signatur
 
 function wireSignaturePad() {
   sigCanvas = document.getElementById("sigCanvas");

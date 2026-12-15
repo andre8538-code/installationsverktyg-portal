@@ -654,3 +654,8 @@ input[type="radio"], input[type="checkbox"] {
 .mail-link { margin-left: 0.8rem; }
 .mail-link.disabled { opacity: 0.5; }
 #pdfDownload { margin-right: 0.8rem; }
+
+.field-group.missing > label:first-child, #photoCategories.missing { color: var(--danger); }
+.field-group.missing input:not([type=radio]):not([type=checkbox]), .field-group.missing textarea,
+.field-group.missing .signature-area { border-color: var(--danger) !important; background: #fff5f5; }
+.field-group.missing .radio-group, .field-group.missing .check-group, #photoCategories.missing { outline: 2px solid var(--danger); outline-offset: 4px; }
