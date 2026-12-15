@@ -12,6 +12,7 @@ const APP_SHELL = [
   "./config.js",
   "./manifest.json",
   "./integritetspolicy.html",
+  "./kom-igang.pdf",
 ];
 
 self.addEventListener("install", (event) => {
