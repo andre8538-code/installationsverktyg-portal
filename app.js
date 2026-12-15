@@ -1252,10 +1252,16 @@ function buildPhotoGrid() {
         <div class="photo-card" data-key="${item.key}" id="photocard-${item.key}">
           <div class="cat-label">${escapeHtml(item.label)}</div>
           <div class="thumb-row" id="thumbs-${item.key}"></div>
-          <label class="add-btn">
-            + Lägg till foto
-            <input type="file" accept="image/*" multiple onchange="handlePhotoUpload('${item.key}', this)">
-          </label>
+          <div class="add-row">
+            <label class="add-btn">
+              📷 Ta bild
+              <input type="file" accept="image/*" capture="environment" onchange="handlePhotoUpload('${item.key}', this)">
+            </label>
+            <label class="add-btn">
+              🖼️ Välj fil
+              <input type="file" accept="image/*" multiple onchange="handlePhotoUpload('${item.key}', this)">
+            </label>
+          </div>
         </div>
       `).join("")}
     </div>

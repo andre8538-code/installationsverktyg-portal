@@ -354,17 +354,29 @@ input[type="radio"], input[type="checkbox"] {
   font-size: 10px; line-height: 1; cursor: pointer;
 }
 
-.photo-card input[type="file"] {
-  position: absolute; inset: 0; opacity: 0; cursor: pointer;
+.photo-card .add-row {
+  display: flex;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+  margin-top: 0.4rem;
+}
+
+.photo-card .add-btn input[type="file"] {
+  position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer;
 }
 
 .photo-card .add-btn {
-  align-self: flex-start;
+  position: relative;
+  overflow: hidden;
   font-family: 'Fira Mono', monospace;
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.03em;
   color: var(--blue);
-  margin-top: 0.4rem;
+  border: 1px solid var(--blue);
+  border-radius: 4px;
+  padding: 0.45rem 0.6rem;
+  cursor: pointer;
+  background: var(--white);
 }
 
 /* ---------- SUBMIT / BUTTONS ---------- */
@@ -572,7 +584,7 @@ input[type="radio"], input[type="checkbox"] {
   .print-ref { display: block !important; }
   details#villkorDriftWrap:not(.hidden) { display: block; }
   .topbar, .btn-ghost, .secondary-btn, .submit-btn, .sync-badge,
-  .photo-card input[type="file"], .photo-card .add-btn,
+  .photo-card input[type="file"], .photo-card .add-btn, .photo-card .add-row,
   .photo-card .thumb-del, .photo-card .thumb-pending,
   .sig-reset, .sig-hint { display: none !important; }
   .photo-card:not(.has-photo) { display: none !important; }
