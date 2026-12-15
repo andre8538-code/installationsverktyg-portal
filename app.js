@@ -156,8 +156,16 @@ function wireStaticButtons() {
   document.getElementById("btnNewCertificate").onclick = () => openEditor(null, null);
   document.getElementById("btnBackToDash").onclick = goToDashboard;
   document.getElementById("btnSaveCertificate").onclick = () => saveCertificate(false);
-  document.getElementById("btnMarkDone").onclick = () => saveCertificate(true);
-  document.getElementById("btnPrint").onclick = () => window.print();
+  document.getElementById("btnMarkDone").onclick = () => { if (validateBeforeDone()) saveCertificate(true); };
+  document.getElementById("btnPrint").onclick = printWithFileName;
+  document.getElementById("beslutFile").onchange = (e) => handleBeslutUpload(e.target);
+  document.getElementById("btnMailKommun").onclick = (e) => {
+    updateKommunMail(); // bygg mejlet på nytt så att senaste ändringar i formuläret följer med
+    if (e.currentTarget.classList.contains("disabled")) {
+      e.preventDefault();
+      alert("Fyll i ärendenummer, beslutsnummer och kommunens e-post först.");
+    }
+  };
   document.getElementById("btnDeleteCertificate").onclick = onDeleteCertificate;
   document.getElementById("btnSyncNow").onclick = syncPending;
   document.getElementById("btnGpsCapture").onclick = () => captureGPS(false);
@@ -507,6 +515,8 @@ function flashButton(id, text) {
 async function openEditor(id, clientId) {
   const form = document.getElementById("certForm");
   form.reset();
+  // Dolda fält återställs inte av reset(), så töm dem uttryckligen
+  form.querySelectorAll('input[type="hidden"]').forEach(h => { h.value = ""; });
   clearSig();
   currentPhotos = [];
   currentPendingPhotos = [];
@@ -518,6 +528,7 @@ async function openEditor(id, clientId) {
     if (error) { alert("Kunde inte hämta intyget: " + error.message); return; }
     currentCertificate = data;
     populateFormData(form, data.form_data || {});
+    migrateOldFields(form, data.form_data || {});
     if (data.signature_data) drawSigFromDataUrl(data.signature_data);
     updateGpsStatus();
     document.getElementById("btnDeleteCertificate").classList.remove("hidden");
@@ -534,6 +545,7 @@ async function openEditor(id, clientId) {
     if (!rec) { alert("Hittade inte det lokalt sparade intyget."); return; }
     currentCertificate = { id: null, client_id: clientId, org_id: rec.org_id, form_data: rec.form_data, signature_data: rec.signature_data || null, status: rec.status || "utkast" };
     populateFormData(form, rec.form_data || {});
+    migrateOldFields(form, rec.form_data || {});
     if (rec.signature_data) drawSigFromDataUrl(rec.signature_data);
     updateGpsStatus();
     document.getElementById("btnDeleteCertificate").classList.remove("hidden");
@@ -553,6 +565,12 @@ async function openEditor(id, clientId) {
   currentPendingPhotos = (await idbGetAll("pending_photos").catch(() => []))
     .filter(p => p.certificate_client_id === currentCertificate.client_id);
 
+  document.getElementById("beslutFile").value = "";
+  setBeslutStatus(form.elements.beslut_filnamn.value
+    ? `Inläst: ${form.elements.beslut_filnamn.value}${form.elements.beslut_inlast.value ? " (" + form.elements.beslut_inlast.value.slice(0, 10) + ")" : ""}`
+    : "Ladda upp kommunens beslut. Numren, handläggaren och villkoren läses in automatiskt.");
+  renderVillkor();
+  updateKommunMail();
   renderPhotoThumbnails();
   showView("editor");
   window.scrollTo(0, 0);
@@ -686,6 +704,232 @@ async function onDeleteCertificate() {
   }
   await updateSyncBadge();
   await goToDashboard();
+}
+
+
+// ==================================================================
+// TILLSTÅNDSBESLUT, VILLKOR OCH MEJL TILL KOMMUNEN
+// ==================================================================
+
+// Kända adresser dit utförandeintyg ska skickas. Läses annars ur beslutet.
+const KOMMUN_EPOST = {
+  "umeå": "miljoochhalsoskydd@umea.se",
+};
+const PDFJS_VERSION = "4.10.38";
+let pdfjsLib = null;
+
+function setBeslutStatus(msg, isError) {
+  const el = document.getElementById("beslutStatus");
+  el.textContent = msg;
+  el.style.color = isError ? "var(--danger)" : "";
+}
+
+async function loadPdfJs() {
+  if (pdfjsLib) return pdfjsLib;
+  const base = `https://cdn.jsdelivr.net/npm/pdfjs-dist@${PDFJS_VERSION}/build/`;
+  pdfjsLib = await import(base + "pdf.min.mjs");
+  pdfjsLib.GlobalWorkerOptions.workerSrc = base + "pdf.worker.min.mjs";
+  return pdfjsLib;
+}
+
+async function pdfToText(file) {
+  const lib = await loadPdfJs();
+  const doc = await lib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+  let out = "";
+  for (let i = 1; i <= doc.numPages; i++) {
+    const tc = await (await doc.getPage(i)).getTextContent();
+    for (const it of tc.items) {
+      out += it.str;
+      out += it.hasEOL ? "\n" : (it.str.endsWith(" ") ? "" : " ");
+    }
+    out += "\n\f\n";
+  }
+  return out;
+}
+
+async function handleBeslutUpload(input) {
+  const file = input.files && input.files[0];
+  if (!file) return;
+  const form = document.getElementById("certForm");
+  setBeslutStatus("Läser beslutet…");
+
+  let parsed;
+  try {
+    parsed = parseBeslutText(await pdfToText(file));
+  } catch (e) {
+    console.error(e);
+    setBeslutStatus(navigator.onLine
+      ? "Kunde inte läsa PDF:en. Fyll i numren och bocka i rutan om villkoren för hand."
+      : "Inläsningen kräver internet. Fyll i numren för hand, eller ladda upp igen när du har täckning.", true);
+    showManualVillkor(true);
+    return;
+  }
+
+  const el = form.elements;
+  // Numren från beslutet skriver alltid över; övriga fält fylls bara om de är tomma
+  if (parsed.arendenr) el.arendenr.value = parsed.arendenr;
+  if (parsed.beslutsnr) el.tillstandsnr.value = parsed.beslutsnr;
+  if (parsed.beslutsdatum) el.beslutsdatum.value = parsed.beslutsdatum;
+  if (parsed.handlaggare && !el.handlaggare.value) el.handlaggare.value = parsed.handlaggare;
+  if (parsed.kommun && !el.kommun.value) el.kommun.value = parsed.kommun;
+  const epost = parsed.kommun_epost || KOMMUN_EPOST[(el.kommun.value || "").trim().toLowerCase()] || "";
+  if (epost && !el.kommun_epost.value) el.kommun_epost.value = epost;
+  if (parsed.fastighet && !el.fastighetsbeteckning.value) el.fastighetsbeteckning.value = parsed.fastighet;
+
+  // Behåll redan avbockade villkor om samma beslut laddas upp igen
+  const old = getVillkor();
+  parsed.villkor.forEach(v => {
+    const prev = old.find(o => o.nr === v.nr && o.text === v.text);
+    if (prev) v.ok = prev.ok;
+  });
+  el.villkor_json.value = JSON.stringify(parsed.villkor);
+  el.beslut_filnamn.value = file.name;
+  el.beslut_inlast.value = new Date().toISOString();
+
+  const nAnl = parsed.villkor.filter(v => v.grupp === "anlaggande").length;
+  const missing = [];
+  if (!parsed.arendenr) missing.push("ärendenummer");
+  if (!parsed.beslutsnr) missing.push("beslutsnummer");
+  if (!nAnl) missing.push("villkor");
+  setBeslutStatus(missing.length
+    ? `Inläst: ${file.name}. Hittade inte ${missing.join(", ")}. Fyll i det för hand.`
+    : `Inläst: ${file.name}. Ärende ${parsed.arendenr}, beslut ${parsed.beslutsnr}, ${nAnl} villkor för anläggandet.`,
+    missing.length > 0);
+  if (parsed.fastighet && el.fastighetsbeteckning.value &&
+      norm(parsed.fastighet) !== norm(el.fastighetsbeteckning.value)) {
+    alert(`Obs! Beslutet gäller ${parsed.fastighet}, men intyget har fastighetsbeteckningen ${el.fastighetsbeteckning.value}. Kontrollera att du har laddat upp rätt beslut.`);
+  }
+  renderVillkor();
+  updateKommunMail();
+}
+
+function norm(s) { return (s || "").toUpperCase().replace(/\s+/g, " ").trim(); }
+
+function getVillkor() {
+  try { return JSON.parse(document.getElementById("certForm").elements.villkor_json.value || "[]"); }
+  catch { return []; }
+}
+
+function showManualVillkor(show) {
+  document.getElementById("villkorManualWrap").classList.toggle("hidden", !show);
+}
+
+function renderVillkor() {
+  const form = document.getElementById("certForm");
+  const villkor = getVillkor();
+  const anl = villkor.filter(v => v.grupp === "anlaggande");
+  const drift = villkor.filter(v => v.grupp === "drift");
+
+  const box = document.getElementById("villkorAnlaggande");
+  box.innerHTML = anl.length ? "" : '<p class="hint">Ladda upp tillståndsbeslutet så visas villkoren här.</p>';
+  anl.forEach(v => {
+    const label = document.createElement("label");
+    label.innerHTML = `<input type="checkbox" ${v.ok ? "checked" : ""}> <span><b>${v.nr}.</b> ${escapeHtml(v.text)}</span>`;
+    label.querySelector("input").onchange = (e) => {
+      const all = getVillkor();
+      const t = all.find(x => x.nr === v.nr && x.grupp === v.grupp);
+      if (t) t.ok = e.target.checked;
+      form.elements.villkor_json.value = JSON.stringify(all);
+    };
+    box.appendChild(label);
+  });
+
+  document.getElementById("villkorDrift").innerHTML =
+    drift.map(v => `<li value="${v.nr}">${escapeHtml(v.text)}</li>`).join("");
+  document.getElementById("villkorDriftWrap").classList.toggle("hidden", !drift.length);
+
+  // Den manuella rutan visas bara när beslut finns men villkoren inte gick att läsa in,
+  // eller när den redan är ikryssad sedan tidigare
+  const manualChecked = form.elements.villkor_last_manuellt.checked;
+  showManualVillkor(manualChecked || (!anl.length && !!form.elements.beslut_filnamn.value));
+}
+
+// Äldre intyg hade bara "Tillståndsnr"; det fältet används nu som beslutsnummer.
+// Saknas kommunens e-post fylls den i från listan över kända kommuner.
+function migrateOldFields(form) {
+  const el = form.elements;
+  if (!el.kommun_epost.value) {
+    el.kommun_epost.value = KOMMUN_EPOST[(el.kommun.value || "").trim().toLowerCase()] || "";
+  }
+}
+
+function refString() {
+  const el = document.getElementById("certForm").elements;
+  const parts = [];
+  if (el.arendenr.value.trim()) parts.push(`Ärende ${el.arendenr.value.trim()}`);
+  if (el.tillstandsnr.value.trim()) parts.push(`Beslut ${el.tillstandsnr.value.trim()}`);
+  if (el.fastighetsbeteckning.value.trim()) parts.push(el.fastighetsbeteckning.value.trim());
+  return parts.join(" – ");
+}
+
+function updateKommunMail() {
+  const el = document.getElementById("certForm").elements;
+  const ref = refString();
+  document.getElementById("printRef").textContent = ref ? "Utförandeintyg – " + ref : "";
+
+  const to = (el.kommun_epost.value || KOMMUN_EPOST[(el.kommun.value || "").trim().toLowerCase()] || "").trim();
+  const ready = to && el.arendenr.value.trim() && el.tillstandsnr.value.trim();
+  const btn = document.getElementById("btnMailKommun");
+  const preview = document.getElementById("kommunMailPreview");
+  btn.classList.toggle("disabled", !ready);
+
+  if (!ready) {
+    btn.href = "#";
+    preview.textContent = "";
+    return;
+  }
+
+  const subject = `Utförandeintyg – ${ref}`;
+  const namn = [el.fornamn.value, el.efternamn.value].filter(Boolean).join(" ");
+  const body = [
+    "Hej,",
+    "",
+    `Här kommer utförandeintyg med fotodokumentation för ${el.fastighetsbeteckning.value || "fastigheten"}.`,
+    `Ärendenummer: ${el.arendenr.value.trim()}`,
+    `Beslutsnummer: ${el.tillstandsnr.value.trim()}`,
+    el.anlaggningsdatum.value ? `Anläggningen färdigställd: ${el.anlaggningsdatum.value}` : "",
+    "",
+    "Intyget bifogas som PDF.",
+    "",
+    "Med vänlig hälsning",
+    namn,
+    el.firma.value,
+    el.telefon.value,
+  ].filter((l, i, a) => !(l === "" && a[i - 1] === "")).join("\n");
+
+  btn.href = `mailto:${to}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  preview.textContent = `Till: ${to} · Ärende: ${subject}`;
+}
+
+function validateBeforeDone() {
+  const el = document.getElementById("certForm").elements;
+  const problems = [];
+  if (!el.arendenr.value.trim()) problems.push("ärendenummer saknas");
+  if (!el.tillstandsnr.value.trim()) problems.push("beslutsnummer saknas");
+  if (!el.beslut_filnamn.value) problems.push("tillståndsbeslutet är inte uppladdat");
+  const anl = getVillkor().filter(v => v.grupp === "anlaggande");
+  if (anl.length) {
+    const notOk = anl.filter(v => !v.ok).map(v => v.nr);
+    if (notOk.length) problems.push(`villkor ${notOk.join(", ")} är inte avbockade`);
+  } else if (!el.villkor_last_manuellt.checked) {
+    problems.push("villkoren för anläggandet är inte bekräftade");
+  }
+  if (problems.length) {
+    alert("Intyget kan inte markeras klart än:\n\n• " + problems.join("\n• ") + "\n\nDu kan spara som utkast under tiden.");
+    return false;
+  }
+  return true;
+}
+
+function printWithFileName() {
+  updateKommunMail();
+  const ref = refString();
+  const old = document.title;
+  // Webbläsaren använder sidans titel som förslag på filnamn när man sparar som PDF
+  if (ref) document.title = ("Utförandeintyg " + ref).replace(/[–:\/\\]/g, " ").replace(/\s+/g, " ").trim();
+  const restore = () => { document.title = old; window.removeEventListener("afterprint", restore); };
+  window.addEventListener("afterprint", restore);
+  window.print();
 }
 
 // ==================================================================

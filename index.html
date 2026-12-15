@@ -200,7 +200,8 @@
 
   <header class="page-header">
     <h1>Installationsintyg<br>Avloppsanläggning</h1>
-    <p>Fält markerade med * är obligatoriska</p>
+    <p class="no-print">Fält markerade med * är obligatoriska</p>
+    <p class="print-ref" id="printRef"></p>
   </header>
 
   <form id="certForm" onsubmit="return false;">
@@ -404,18 +405,57 @@
     <!-- ── TILLSTÅND ── -->
     <div class="section-header">Tillstånd</div>
 
+    <div class="field-group no-print">
+      <label>Tillståndsbeslut (PDF) <span class="req">*</span></label>
+      <input type="file" id="beslutFile" accept="application/pdf">
+      <input type="hidden" name="beslut_filnamn">
+      <input type="hidden" name="beslut_inlast">
+      <p class="hint" id="beslutStatus">Ladda upp kommunens beslut. Numren, handläggaren och villkoren läses in automatiskt.</p>
+    </div>
+
+    <div class="grid-2">
+      <div class="field-group">
+        <label>Ärendenummer <span class="req">*</span></label>
+        <input type="text" name="arendenr" required placeholder="t.ex. 2025-4198" oninput="updateKommunMail()">
+      </div>
+      <div class="field-group">
+        <label>Beslutsnummer <span class="req">*</span></label>
+        <input type="text" name="tillstandsnr" required placeholder="t.ex. 2025-2760" oninput="updateKommunMail()">
+      </div>
+    </div>
     <div class="field-group">
-      <label>Tillståndsnr <span class="req">*</span></label>
-      <input type="text" name="tillstandsnr" required>
+      <label>Beslutsdatum</label>
+      <input type="date" name="beslutsdatum">
     </div>
     <div class="field-group">
       <label>Handläggare <span class="req">*</span></label>
       <input type="text" name="handlaggare" required>
     </div>
-    <div class="field-group">
-      <label>Kommun <span class="req">*</span></label>
-      <input type="text" name="kommun" required>
+    <div class="grid-2">
+      <div class="field-group">
+        <label>Kommun <span class="req">*</span></label>
+        <input type="text" name="kommun" required oninput="updateKommunMail()">
+      </div>
+      <div class="field-group">
+        <label>Kommunens e-post för avlopp</label>
+        <input type="email" name="kommun_epost" placeholder="t.ex. miljoochhalsoskydd@umea.se" oninput="updateKommunMail()">
+      </div>
     </div>
+
+    <input type="hidden" name="villkor_json">
+    <div class="field-group">
+      <label>Villkor för anläggandet <span class="req">*</span></label>
+      <p class="hint" style="font-style:normal;">Bocka av varje villkor när det är uppfyllt. Den som utför arbetet ska känna till ansökan, ritningarna och villkoren i tillståndet.</p>
+      <div class="check-group" id="villkorAnlaggande"></div>
+      <label class="villkor-manual hidden" id="villkorManualWrap">
+        <input type="checkbox" name="villkor_last_manuellt">
+        Villkoren kunde inte läsas in automatiskt. Jag har läst tillståndsbeslutet och uppfyllt villkoren för anläggandet.
+      </label>
+    </div>
+    <details class="field-group hidden" id="villkorDriftWrap">
+      <summary>Villkor för driften (gäller fastighetsägaren)</summary>
+      <ol class="villkor-drift" id="villkorDrift"></ol>
+    </details>
     <div class="field-group">
       <label>Kräver rapportering</label>
       <input type="text" name="kraver_rapportering">
@@ -707,6 +747,15 @@
       <input type="date" name="datum_underskrift" required>
     </div>
 
+    <div class="section-header no-print">Skicka till kommunen</div>
+    <div class="infobox no-print">
+      1. Tryck <strong>Skriv ut / PDF</strong> längst upp och spara intyget som PDF. Filnamnet får ärende- och beslutsnumret.<br>
+      2. Tryck knappen nedan. Ett mejl öppnas i ditt eget mejlprogram, med mottagare och ärendemening ifyllda.<br>
+      3. Bifoga PDF:en och skicka. Kommunens svar kommer då till dig.
+    </div>
+    <p class="hint no-print" id="kommunMailPreview"></p>
+    <a href="#" class="primary-btn no-print mail-btn disabled" id="btnMailKommun">📧 Skapa mejl till kommunen</a>
+
     <button type="button" class="submit-btn" id="btnMarkDone">Spara och markera klar</button>
     <button type="button" class="secondary-btn" id="btnSaveCertificate">Spara utkast</button>
     <button type="button" class="secondary-btn" id="btnDeleteCertificate" style="color:var(--danger);border-color:var(--danger);">Ta bort intyg</button>
@@ -716,6 +765,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
+<script src="beslut-parser.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
