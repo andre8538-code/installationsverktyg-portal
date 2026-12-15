@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Integritetspolicy – Installationsintyg</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  .policy h2 { font-family: 'Fira Mono', monospace; font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--navy); border-bottom: 1px solid var(--gold-md); padding-bottom: 0.3rem; margin: 1.8rem 0 0.7rem; }
+  .policy p, .policy li { font-size: 14px; line-height: 1.6; }
+  .policy table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .policy th, .policy td { text-align: left; vertical-align: top; padding: 0.45rem 0.5rem; border-bottom: 1px solid var(--gold-md); }
+  .policy th { font-family: 'Fira Mono', monospace; font-size: 10.5px; text-transform: uppercase; color: var(--muted); }
+  .policy .box { background: var(--gold-lt); border-left: 3px solid var(--gold); padding: 0.8rem 1rem; margin: 1rem 0; }
+</style>
+</head>
+<body>
+<div class="wrapper policy">
+  <header class="page-header">
+    <h1>Integritetspolicy</h1>
+    <p>Hur personuppgifter behandlas i portalen för installationsintyg · Gäller från 2026-12-15</p>
+  </header>
+
+  <p>Den här policyn beskriver hur personuppgifter behandlas när portalen används för att dokumentera installationer av avloppsanläggningar. Den riktar sig till dig som använder portalen (entreprenörsfirman och dess anställda) och till de fastighetsägare vars uppgifter registreras i intygen.</p>
+
+  <h2>Vem ansvarar för vad</h2>
+  <p><strong>För ditt användarkonto</strong> (e-post, namn, firmatillhörighet) är tjänsteleverantören personuppgiftsansvarig:</p>
+  <p>Avloppskonsult André Öhman<br>072-564 06 01 · andre8538@gmail.com · www.avloppinorr.se</p>
+  <p><strong>För uppgifterna i intygen</strong> (fastighetsägare, adresser, foton, GPS) är det <em>entreprenörsfirman</em> som är personuppgiftsansvarig, eftersom det är firman som utför uppdraget åt sin kund. Tjänsteleverantören är då personuppgiftsbiträde och behandlar uppgifterna bara för att portalen ska fungera, enligt firmans instruktioner.</p>
+
+  <h2>Vilka uppgifter behandlas</h2>
+  <table>
+    <tr><th>Kategori</th><th>Exempel</th><th>Gäller</th></tr>
+    <tr><td>Kontoinformation</td><td>E-post, lösenord (krypterat), namn, firma, roll</td><td>Användaren</td></tr>
+    <tr><td>Firmauppgifter</td><td>Firmanamn, organisationsnummer</td><td>Entreprenörsfirman</td></tr>
+    <tr><td>Fastighetsuppgifter</td><td>Fastighetsägarens namn, telefon, e-post, adress, fakturaadress, fastighetsbeteckning</td><td>Fastighetsägaren</td></tr>
+    <tr><td>Platsdata</td><td>GPS-koordinater för anläggningen</td><td>Kopplat till fastigheten</td></tr>
+    <tr><td>Foton och signatur</td><td>Bilder från installationen, signatur på intyget</td><td>Kan i undantagsfall visa personer eller annat som identifierar någon</td></tr>
+  </table>
+
+  <h2>Varför uppgifterna behandlas</h2>
+  <p>Uppgifterna behandlas för att entreprenören ska kunna dokumentera installationen och lämna intyg till kunden och kommunen. Den rättsliga grunden är fullgörande av avtal/uppdrag samt berättigat intresse av att kunna visa att anläggningen är utförd fackmässigt och enligt tillståndet.</p>
+
+  <h2>Var uppgifterna lagras</h2>
+  <p>Uppgifterna lagras hos Supabase (databas och fillagring, region Frankfurt, EU) och sidan driftas via Netlify. Båda är underbiträden och omfattas av dataskyddsavtal (DPA). Utan internet sparas uppgifter tillfälligt i telefonens webbläsare tills de synkats.</p>
+
+  <h2>Vem kan se uppgifterna</h2>
+  <p>Varje firma ser bara sina egna intyg. Tjänsteleverantören har administratörsåtkomst för support och felsökning och använder den inte för något annat.</p>
+
+  <h2>Hur länge uppgifterna sparas</h2>
+  <p>Som utgångspunkt sparas intyg i 7 år efter utgången av det kalenderår då de skapades. Firman kan när som helst ta bort sina egna intyg i portalen. När en firma avslutar sitt konto raderas firmans uppgifter efter överenskommelse.</p>
+
+  <h2>Dina rättigheter</h2>
+  <ul>
+    <li><strong>Tillgång</strong> – du har rätt att få veta vilka uppgifter som finns om dig.</li>
+    <li><strong>Rättelse</strong> – du kan begära att felaktiga uppgifter korrigeras.</li>
+    <li><strong>Radering</strong> – du kan begära att uppgifter tas bort, om det inte finns en rättslig skyldighet att spara dem.</li>
+    <li><strong>Invändning</strong> – du kan invända mot behandlingen.</li>
+    <li><strong>Klagomål</strong> – du kan vända dig till Integritetsskyddsmyndigheten (IMY), imy.se.</li>
+  </ul>
+
+  <div class="box">
+    <p><strong>Om du är fastighetsägare:</strong> dina uppgifter har registrerats av entreprenören som installerade din anläggning. Kontakta entreprenören direkt för att utöva dina rättigheter. Når du inte fram kan du kontakta tjänsteleverantören ovan.</p>
+  </div>
+
+  <p style="margin-top:2rem;font-size:12px;color:var(--muted);">Installationsintyg · Avloppskonsult André Öhman · <a href="./">Tillbaka till portalen</a></p>
+</div>
+</body>
+</html>
