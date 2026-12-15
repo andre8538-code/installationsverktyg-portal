@@ -1,0 +1,9 @@
+.policy h2 { font-family: 'Fira Mono', monospace; font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--navy); border-bottom: 1px solid var(--gold-md); padding-bottom: 0.3rem; margin: 1.8rem 0 0.7rem; }
+.policy p, .policy li { font-size: 14px; line-height: 1.6; }
+.policy table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 0.5rem 0 1rem; }
+.policy th, .policy td { text-align: left; vertical-align: top; padding: 0.45rem 0.5rem; border-bottom: 1px solid var(--gold-md); }
+.policy th { font-family: 'Fira Mono', monospace; font-size: 10.5px; text-transform: uppercase; color: var(--muted); }
+.policy .box { background: var(--gold-lt); border-left: 3px solid var(--gold); padding: 0.8rem 1rem; margin: 1rem 0; }
+.policy .foot { margin-top: 2rem; font-size: 12px; color: var(--muted); }
+.policy .foot a { color: var(--navy); }
+@media print { .policy .foot { display: none; } }

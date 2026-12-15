@@ -139,6 +139,11 @@ function wireStaticButtons() {
   document.getElementById("createOrgForm").onsubmit = onCreateOrg;
   document.getElementById("joinOrgForm").onsubmit = onJoinOrg;
 
+  const acceptBox = document.getElementById("orgAcceptTerms");
+  acceptBox.onchange = () => {
+    document.getElementById("btnCreateOrg").disabled = !acceptBox.checked;
+  };
+
   document.getElementById("orgChoiceCreate").onclick = () => showOrgChoice("create");
   document.getElementById("orgChoiceJoin").onclick = () => showOrgChoice("join");
 
@@ -220,9 +225,14 @@ async function onCreateOrg(e) {
   const name = document.getElementById("orgName").value.trim();
   const orgNumber = document.getElementById("orgNumber").value.trim();
   const fullName = document.getElementById("orgFullName").value.trim();
+  if (!document.getElementById("orgAcceptTerms").checked) {
+    return showAuthError("Du behöver godkänna användarvillkoren och PUB-avtalet för att skapa en firma.");
+  }
 
   const { data, error } = await sb.rpc("create_organization", {
     p_name: name, p_org_number: orgNumber, p_full_name: fullName,
+    p_terms_version: TERMS_VERSION, p_dpa_version: DPA_VERSION,
+    p_user_agent: navigator.userAgent,
   });
   if (error) return showAuthError(error.message);
 
@@ -366,6 +376,8 @@ function renderCertificateList(list) {
 
 let currentOrg = null;
 const MAX_USERS = 6;
+const TERMS_VERSION = "v1.0_2026-12-15";
+const DPA_VERSION = "v1.0_2026-12-15";
 
 async function openOrgView() {
   if (!navigator.onLine) {
@@ -392,6 +404,23 @@ async function openOrgView() {
   );
   document.getElementById("btnShareInvite").classList.toggle("hidden", !navigator.share);
   await loadOrgMembers();
+  await loadLegalInfo();
+}
+
+async function loadLegalInfo() {
+  const el = document.getElementById("orgLegalInfo");
+  const { data } = await sb
+    .from("legal_acceptances")
+    .select("accepted_at, terms_version, user_id")
+    .eq("org_id", currentProfile.org_id)
+    .order("accepted_at", { ascending: false })
+    .limit(1);
+  if (data && data.length) {
+    const a = data[0];
+    el.textContent = `Godkända ${a.accepted_at.slice(0, 10)} (version ${a.terms_version}).`;
+  } else {
+    el.textContent = "Avtalen som gäller för firman:";
+  }
 }
 
 async function loadOrgMembers() {

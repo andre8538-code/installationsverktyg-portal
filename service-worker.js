@@ -3,7 +3,7 @@
 // misslyckas är det appens egen offline-kö (IndexedDB, se app.js) som tar
 // hand om det, inte service workern.
 
-const CACHE_NAME = "installationsintyg-shell-v5";
+const CACHE_NAME = "installationsintyg-shell-v6";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -13,6 +13,9 @@ const APP_SHELL = [
   "./manifest.json",
   "./integritetspolicy.html",
   "./kom-igang.pdf",
+  "./anvandarvillkor.html",
+  "./pub-avtal.html",
+  "./legal.css",
 ];
 
 self.addEventListener("install", (event) => {

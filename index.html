@@ -41,7 +41,7 @@
       <li>Signera, markera som klart och skriv ut eller spara som PDF</li>
     </ol>
     <p><a href="kom-igang.pdf" target="_blank">📄 Ladda ner kom igång-guiden (PDF)</a></p>
-    <p><a href="integritetspolicy.html" target="_blank">🔒 Integritetspolicy – hur uppgifterna behandlas</a></p>
+    <p><a href="anvandarvillkor.html" target="_blank">📃 Användarvillkor</a> · <a href="pub-avtal.html" target="_blank">PUB-avtal</a> · <a href="integritetspolicy.html" target="_blank">🔒 Integritetspolicy</a></p>
   </details>
 
   <div id="authError" class="auth-error hidden"></div>
@@ -101,7 +101,14 @@
         <label>Ditt namn <span class="req">*</span></label>
         <input type="text" id="orgFullName" required>
       </div>
-      <button type="submit" class="primary-btn">Skapa firma</button>
+      <label class="legal-accept">
+        <input type="checkbox" id="orgAcceptTerms" required>
+        <span>Jag bekräftar att jag har behörighet att ingå avtal för företagets räkning och godkänner
+        <a href="anvandarvillkor.html" target="_blank">Användarvillkoren</a> och
+        <a href="pub-avtal.html" target="_blank">Personuppgiftsbiträdesavtalet (PUB-avtalet)</a>, samt har tagit del av
+        <a href="integritetspolicy.html" target="_blank">Integritetspolicyn</a>.</span>
+      </label>
+      <button type="submit" class="primary-btn" id="btnCreateOrg" disabled>Skapa firma</button>
     </form>
 
     <form id="joinOrgForm" class="hidden">
@@ -172,6 +179,16 @@
 
   <div class="section-header">Användare</div>
   <div id="orgMemberList"></div>
+
+  <div class="section-header">Avtal</div>
+  <div class="org-box">
+    <p class="hint" style="font-style:normal;margin:0 0 0.5rem;" id="orgLegalInfo">Avtalen som gäller för firman:</p>
+    <p style="margin:0;font-size:13px;">
+      <a href="anvandarvillkor.html" target="_blank">Användarvillkor</a> ·
+      <a href="pub-avtal.html" target="_blank">PUB-avtal</a> ·
+      <a href="integritetspolicy.html" target="_blank">Integritetspolicy</a>
+    </p>
+  </div>
 </div>
 
 <!-- ================= EDITOR VIEW ================= -->
