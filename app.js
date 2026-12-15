@@ -143,6 +143,11 @@ function wireStaticButtons() {
   document.getElementById("orgChoiceJoin").onclick = () => showOrgChoice("join");
 
   document.getElementById("btnLogout").onclick = onLogout;
+  document.getElementById("btnMyOrg").onclick = openOrgView;
+  document.getElementById("btnOrgBack").onclick = goToDashboard;
+  document.getElementById("btnCopyInvite").onclick = copyInvite;
+  document.getElementById("btnShareInvite").onclick = shareInvite;
+  document.getElementById("btnNewInviteCode").onclick = regenerateInviteCode;
   document.getElementById("btnNewCertificate").onclick = () => openEditor(null, null);
   document.getElementById("btnBackToDash").onclick = goToDashboard;
   document.getElementById("btnSaveCertificate").onclick = () => saveCertificate(false);
@@ -225,7 +230,7 @@ async function onCreateOrg(e) {
   alert(
     "Firma skapad!\n\nInbjudningskod för dina kollegor (max 5 till): " +
     row.invite_code +
-    "\n\nSpara koden — den visas bara nu."
+    "\n\nDu hittar koden igen under \"Min firma\" uppe till höger."
   );
   await loadSessionAndRoute();
 }
@@ -256,6 +261,7 @@ function showView(view) {
   document.getElementById("view-auth").classList.toggle("hidden", view !== "auth");
   document.getElementById("view-dashboard").classList.toggle("hidden", view !== "dashboard");
   document.getElementById("view-editor").classList.toggle("hidden", view !== "editor");
+  document.getElementById("view-org").classList.toggle("hidden", view !== "org");
   document.getElementById("topbarUser").classList.toggle("hidden", view === "auth");
 }
 
@@ -352,6 +358,117 @@ function renderCertificateList(list) {
   container.querySelectorAll(".cert-card").forEach(card => {
     card.onclick = () => openEditor(card.dataset.id || null, card.dataset.clientId || null);
   });
+}
+
+// ==================================================================
+// MIN FIRMA
+// ==================================================================
+
+let currentOrg = null;
+const MAX_USERS = 6;
+
+async function openOrgView() {
+  if (!navigator.onLine) {
+    alert("Min firma kräver internetanslutning.");
+    return;
+  }
+  showView("org");
+  const { data: org, error } = await sb
+    .from("organizations")
+    .select("id, name, org_number, invite_code")
+    .eq("id", currentProfile.org_id)
+    .maybeSingle();
+  if (error || !org) {
+    console.error(error);
+    document.getElementById("orgViewName").textContent = "Kunde inte läsa firman";
+    return;
+  }
+  currentOrg = org;
+  document.getElementById("orgViewName").textContent = org.name;
+  document.getElementById("orgViewNumber").textContent = "Org.nr " + org.org_number;
+  document.getElementById("orgInviteCode").textContent = org.invite_code;
+  document.getElementById("btnNewInviteCode").classList.toggle(
+    "hidden", !(currentProfile.role === "owner" || currentProfile.is_global_admin)
+  );
+  document.getElementById("btnShareInvite").classList.toggle("hidden", !navigator.share);
+  await loadOrgMembers();
+}
+
+async function loadOrgMembers() {
+  const { data: members, error } = await sb
+    .from("profiles")
+    .select("id, full_name, role, created_at")
+    .eq("org_id", currentProfile.org_id)
+    .order("created_at");
+  const list = document.getElementById("orgMemberList");
+  if (error) {
+    console.error(error);
+    list.innerHTML = '<div class="empty-state">Kunde inte läsa användarna.</div>';
+    return;
+  }
+  const n = (members || []).length;
+  document.getElementById("orgSeatsInfo").textContent =
+    `${n} av ${MAX_USERS} platser använda` + (n >= MAX_USERS ? " — firman är full." : ".");
+  list.innerHTML = (members || []).map(m => `
+    <div class="cert-card" style="cursor:default;">
+      <div class="row1">
+        <div class="title">${escapeHtml(m.full_name || "Namn saknas")}${m.id === currentProfile.id ? " (du)" : ""}</div>
+        <span class="status-pill ${m.role === "owner" ? "klar" : ""}">${m.role === "owner" ? "Ägare" : "Medlem"}</span>
+      </div>
+      <div class="meta">Med sedan ${escapeHtml((m.created_at || "").slice(0, 10))}</div>
+    </div>
+  `).join("");
+}
+
+function inviteText() {
+  return `Gå med i ${currentOrg.name} i Installationsintyg:\n` +
+    `${location.origin}\n\n` +
+    `Skapa konto → Gå med i firma\n` +
+    `Org.nr: ${currentOrg.org_number}\n` +
+    `Inbjudningskod: ${currentOrg.invite_code}`;
+}
+
+async function copyInvite() {
+  if (!currentOrg) return;
+  try {
+    await navigator.clipboard.writeText(inviteText());
+    flashButton("btnCopyInvite", "Kopierat ✓");
+  } catch (e) {
+    prompt("Kopiera inbjudan:", inviteText());
+  }
+}
+
+async function shareInvite() {
+  if (!currentOrg || !navigator.share) return;
+  try {
+    await navigator.share({ title: "Inbjudan till " + currentOrg.name, text: inviteText() });
+  } catch (e) { /* avbrutet av användaren */ }
+}
+
+async function regenerateInviteCode() {
+  if (!currentOrg) return;
+  if (!confirm("Skapa en ny kod? Den gamla koden slutar fungera direkt. Befintliga användare påverkas inte.")) return;
+  const bytes = crypto.getRandomValues(new Uint8Array(4));
+  const code = Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
+  const { data, error } = await sb
+    .from("organizations")
+    .update({ invite_code: code })
+    .eq("id", currentOrg.id)
+    .select("invite_code");
+  if (error || !data || !data.length) {
+    console.error(error);
+    alert("Kunde inte byta kod. Bara firmans ägare kan göra det.");
+    return;
+  }
+  currentOrg.invite_code = data[0].invite_code;
+  document.getElementById("orgInviteCode").textContent = currentOrg.invite_code;
+}
+
+function flashButton(id, text) {
+  const btn = document.getElementById(id);
+  const old = btn.textContent;
+  btn.textContent = text;
+  setTimeout(() => { btn.textContent = old; }, 1500);
 }
 
 // ==================================================================
