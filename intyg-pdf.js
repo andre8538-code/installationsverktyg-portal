@@ -23,6 +23,9 @@ function loadJsPdf() {
 
 function fieldGroupValue(fg) {
   const parts = [];
+  fg.querySelectorAll("select").forEach(sel => {
+    if (sel.value) parts.push(sel.options[sel.selectedIndex].text);
+  });
   const radios = fg.querySelectorAll('input[type="radio"]');
   if (radios.length) {
     const c = [...radios].find(r => r.checked);
@@ -68,6 +71,7 @@ function collectPdfBlocks(form) {
       if (c.classList.contains("grid-2") || c.classList.contains("grid-3")) { walk(c); continue; }
       if (c.classList.contains("field-group")) {
         if (c.querySelector("#villkorAnlaggande")) { blocks.push({ type: "villkor" }); continue; }
+        if (c.querySelector("#kontrollList")) { blocks.push({ type: "kontroll" }); continue; }
         if (c.querySelector("#sigPad, [name=datum_underskrift], [name=ovriga_kommentarer]")) continue; // kommer under Intygande
         const label = fieldGroupLabel(c);
         if (!label) continue;
@@ -207,11 +211,37 @@ async function buildIntygPdf(onProgress) {
     });
   };
 
+  const kontroll = () => {
+    const list = currentKontrollpunkter();
+    const st = getKontrollState();
+    const m = anlModell(el.anl_fabrikat.value, el.anl_modell.value);
+    sub("Kontrollpunkter enligt installationsanvisningen");
+    if (m) {
+      doc.setFont("helvetica", "italic"); doc.setFontSize(8); doc.setTextColor(...GREY);
+      doc.splitTextToSize(`Källa: ${m.kalla}`, W - 2 * M).forEach(l => { ensure(4); doc.text(l, M, y + 3); y += 4; });
+      y += 1;
+    }
+    list.forEach(k => {
+      const s = st[k.id];
+      const mark = s === "ok" ? "Utfört" : s === "na" ? "Ej aktuellt" : "EJ AVBOCKAT";
+      const col = s === "ok" ? [30, 110, 60] : s === "na" ? GREY : [180, 40, 40];
+      doc.setFontSize(9);
+      const lines = doc.splitTextToSize(k.text, W - 2 * M - 26);
+      const h = lines.length * 4.2 + 1.6;
+      ensure(h);
+      doc.setFont("helvetica", "bold"); doc.setTextColor(...col); doc.text(mark, M, y + 3.2);
+      doc.setFont("helvetica", "normal"); doc.setTextColor(0); doc.text(lines, M + 26, y + 3.2);
+      y += h;
+      doc.setDrawColor(225); doc.setLineWidth(0.2); doc.line(M, y - 0.8, W - M, y - 0.8);
+    });
+  };
+
   for (const b of collectPdfBlocks(form)) {
     if (b.type === "section") section(b.text);
     else if (b.type === "sub") sub(b.text);
     else if (b.type === "row") row(b.label, b.value);
     else if (b.type === "villkor") villkor();
+    else if (b.type === "kontroll") kontroll();
   }
 
   // Foton

@@ -659,3 +659,11 @@ input[type="radio"], input[type="checkbox"] {
 .field-group.missing input:not([type=radio]):not([type=checkbox]), .field-group.missing textarea,
 .field-group.missing .signature-area { border-color: var(--danger) !important; background: #fff5f5; }
 .field-group.missing .radio-group, .field-group.missing .check-group, #photoCategories.missing { outline: 2px solid var(--danger); outline-offset: 4px; }
+
+/* ---------- ANLÄGGNING / KONTROLLPUNKTER ---------- */
+.kontroll-list { display: flex; flex-direction: column; gap: 0.15rem; }
+.kontroll-row { display: flex; gap: 0.6rem; align-items: flex-start; justify-content: space-between; padding: 0.45rem 0; border-bottom: 1px solid #eee; }
+.kontroll-row label { display: flex; gap: 0.5rem; align-items: flex-start; line-height: 1.4; font-size: 13px;
+  font-family: inherit; letter-spacing: normal; text-transform: none; color: var(--ink); margin: 0; }
+.kontroll-ok { flex: 1; }
+.kontroll-row .kontroll-na { white-space: nowrap; font-size: 11.5px; color: var(--muted); }

@@ -178,6 +178,7 @@ function wireStaticButtons() {
   document.getElementById("btnPrint").onclick = printWithFileName;
   document.getElementById("beslutFile").onchange = (e) => handleBeslutUpload(e.target);
   document.getElementById("btnCreatePdf").onclick = onCreatePdf;
+  wireAnlaggning();
   document.getElementById("beslutView").onclick = openSavedBeslut;
   document.querySelector(".sig-reset").addEventListener("click", () => { sigCleared = true; resetGeneratedPdf(); });
   // Röd markering försvinner när fältet fylls i
@@ -593,6 +594,7 @@ async function openEditor(id, clientId) {
       status: "utkast",
     };
     document.getElementById("btnDeleteCertificate").classList.add("hidden");
+    restoreAnlaggning(form, {});
     captureGPS(true); // försök hämta position automatiskt för nya intyg
   }
 
@@ -747,6 +749,108 @@ async function onDeleteCertificate() {
   await goToDashboard();
 }
 
+
+// ==================================================================
+// ANLÄGGNING: typ → fabrikat → modell och kontrollpunkter (katalog i anlaggningar.js)
+// ==================================================================
+
+function fillSelect(sel, items, placeholder, value) {
+  sel.innerHTML = `<option value="">${placeholder}</option>` +
+    items.map(i => `<option value="${i.key}">${escapeHtml(i.label)}</option>`).join("");
+  sel.value = items.some(i => i.key === value) ? value : "";
+}
+
+function refreshAnlSelects(keepModell) {
+  const el = document.getElementById("certForm").elements;
+  const typ = el.anl_typ.value;
+  const fabs = ANL_FABRIKAT.filter(f => !typ || f.typer.includes(typ));
+  fillSelect(el.anl_fabrikat, fabs, "Välj fabrikat…", el.anl_fabrikat.value);
+  const mods = anlModellerFor(el.anl_fabrikat.value, typ);
+  fillSelect(el.anl_modell, mods, el.anl_fabrikat.value ? "Välj modell…" : "Välj fabrikat först", keepModell || el.anl_modell.value);
+  if (mods.length === 1 && !el.anl_modell.value) el.anl_modell.value = mods[0].key;
+  onAnlModellChanged();
+}
+
+function onAnlModellChanged() {
+  const el = document.getElementById("certForm").elements;
+  const m = anlModell(el.anl_fabrikat.value, el.anl_modell.value);
+  const annat = el.anl_fabrikat.value === "annat";
+  document.getElementById("anlAnnatWrap").classList.toggle("hidden", !annat);
+  document.getElementById("anlFakta").textContent = m && m.fakta ? m.fakta : "";
+  const fab = anlFabrikat(el.anl_fabrikat.value);
+  // Läsbar sammanfattning sparas också i det gamla fältet, för listor och äldre vyer
+  el.typ_anlaggning.value = annat ? (el.typ_anlaggning_annat.value.trim() || "Annat")
+    : (m ? (m.label.startsWith(fab.label) || m.label.includes("BAGA") ? m.label : `${fab.label} ${m.label}`) : "");
+  renderKontroll();
+}
+
+function restoreAnlaggning(form, data) {
+  const el = form.elements;
+  let typ = data.anl_typ || "", fab = data.anl_fabrikat || "", mod = data.anl_modell || "", efter = data.anl_efter || "";
+  if (!fab && data.typ_anlaggning && ANL_GAMLA_TYPER[data.typ_anlaggning]) {
+    const g = ANL_GAMLA_TYPER[data.typ_anlaggning];
+    typ = g.typ; fab = g.fabrikat; mod = g.modell; efter = efter || g.efter || "";
+  }
+  fillSelect(el.anl_typ, ANL_TYPER, "Välj typ…", typ);
+  el.anl_efter.innerHTML = '<option value="">Välj…</option>' + ANL_EFTERSTEG.map(e => `<option>${escapeHtml(e)}</option>`).join("");
+  el.anl_efter.value = efter;
+  el.anl_fabrikat.innerHTML = `<option value="${fab}"></option>`; el.anl_fabrikat.value = fab;
+  refreshAnlSelects(mod);
+}
+
+function wireAnlaggning() {
+  const el = document.getElementById("certForm").elements;
+  el.anl_typ.addEventListener("change", () => refreshAnlSelects());
+  el.anl_fabrikat.addEventListener("change", () => { el.anl_modell.value = ""; refreshAnlSelects(); });
+  el.anl_modell.addEventListener("change", onAnlModellChanged);
+  el.anl_efter.addEventListener("change", renderKontroll);
+  el.typ_anlaggning_annat.addEventListener("input", onAnlModellChanged);
+}
+
+function currentKontrollpunkter() {
+  const el = document.getElementById("certForm").elements;
+  const m = anlModell(el.anl_fabrikat.value, el.anl_modell.value);
+  if (!m) return [];
+  const efter = el.anl_efter.value && el.anl_efter.value !== "Utsläpp direkt till dike" ? KONTROLL_EFTERSTEG : [];
+  return [...KONTROLL_GEMENSAM, ...m.kontroll, ...efter];
+}
+
+function getKontrollState() {
+  try { return JSON.parse(document.getElementById("certForm").elements.kontroll_json.value || "{}"); }
+  catch { return {}; }
+}
+
+function setKontrollState(id, val) {
+  const el = document.getElementById("certForm").elements;
+  const st = getKontrollState();
+  if (val) st[id] = val; else delete st[id];
+  el.kontroll_json.value = JSON.stringify(st);
+  resetGeneratedPdf();
+}
+
+function renderKontroll() {
+  const el = document.getElementById("certForm").elements;
+  const box = document.getElementById("kontrollList");
+  const m = anlModell(el.anl_fabrikat.value, el.anl_modell.value);
+  document.getElementById("kontrollKalla").textContent = m ? `Källa: ${m.kalla}` : "";
+  const list = currentKontrollpunkter();
+  if (!list.length) {
+    box.innerHTML = '<p class="hint">Välj typ, fabrikat och modell så visas kontrollpunkterna här.</p>';
+    return;
+  }
+  const st = getKontrollState();
+  box.innerHTML = "";
+  list.forEach(k => {
+    const row = document.createElement("div");
+    row.className = "kontroll-row";
+    row.innerHTML = `<label class="kontroll-ok"><input type="checkbox" ${st[k.id] === "ok" ? "checked" : ""}> <span>${escapeHtml(k.text)}</span></label>` +
+      (k.cond ? `<label class="kontroll-na"><input type="checkbox" ${st[k.id] === "na" ? "checked" : ""}> Ej aktuellt</label>` : "");
+    const [ok, na] = row.querySelectorAll("input");
+    ok.onchange = () => { if (ok.checked && na) na.checked = false; setKontrollState(k.id, ok.checked ? "ok" : (na && na.checked ? "na" : "")); };
+    if (na) na.onchange = () => { if (na.checked) ok.checked = false; setKontrollState(k.id, na.checked ? "na" : (ok.checked ? "ok" : "")); };
+    box.appendChild(row);
+  });
+}
 
 // ==================================================================
 // TILLSTÅNDSBESLUT, VILLKOR OCH MEJL TILL KOMMUNEN
@@ -911,8 +1015,9 @@ function renderVillkor() {
 
 // Äldre intyg hade bara "Tillståndsnr"; det fältet används nu som beslutsnummer.
 // Saknas kommunens e-post fylls den i från listan över kända kommuner.
-function migrateOldFields(form) {
+function migrateOldFields(form, data) {
   const el = form.elements;
+  restoreAnlaggning(form, data || {});
   if (!el.kommun_epost.value) {
     el.kommun_epost.value = KOMMUN_EPOST[(el.kommun.value || "").trim().toLowerCase()] || "";
   }
@@ -979,17 +1084,29 @@ function findMissing() {
   const missingGroups = [];
 
   form.querySelectorAll(".field-group").forEach(fg => {
-    if (fg.closest(".no-print") || fg.querySelector("#villkorAnlaggande")) return;
+    if (fg.closest(".no-print, .hidden") || fg.querySelector("#villkorAnlaggande, #kontrollList")) return;
     if (!fg.querySelector(".req")) return;
     if (!fieldGroupValue(fg)) {
       problems.push(`${fieldGroupLabel(fg)} saknas`);
       missingGroups.push(fg);
     }
   });
-  const typ = form.querySelector('input[name="typ_anlaggning"]:checked');
-  if (typ && typ.value === "Annat" && !el.typ_anlaggning_annat.value.trim()) {
-    problems.push("ange vilken typ av anläggning (Annat)");
+  if (el.anl_fabrikat.value === "annat" && !el.typ_anlaggning_annat.value.trim()) {
+    problems.push("ange fabrikat och modell (Annat)");
     missingGroups.push(el.typ_anlaggning_annat.closest(".field-group"));
+  }
+  const kontroll = currentKontrollpunkter();
+  if (!kontroll.length) {
+    problems.push("välj fabrikat och modell så att kontrollpunkterna visas");
+  } else {
+    const state = getKontrollState();
+    const ej = kontroll.filter(k => !(state[k.id] === "ok" || (k.cond && state[k.id] === "na")));
+    if (ej.length) {
+      problems.push(`${ej.length} kontrollpunkt${ej.length > 1 ? "er" : ""} enligt installationsanvisningen är inte avbockade`);
+    }
+  }
+  if (problems.some(p => p.includes("kontrollpunkt"))) {
+    missingGroups.push(document.getElementById("kontrollList").closest(".field-group"));
   }
   if (!currentSignatureData()) {
     problems.push("underskrift saknas");

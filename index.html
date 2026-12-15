@@ -346,18 +346,36 @@
       </div>
     </div>
 
+    <input type="hidden" name="typ_anlaggning">
     <div class="field-group">
       <label>Typ av anläggning <span class="req">*</span></label>
-      <div class="radio-group">
-        <label><input type="radio" name="typ_anlaggning" value="Infiltration/Markbädd"> Infiltration / Markbädd</label>
-        <label><input type="radio" name="typ_anlaggning" value="Easy med infiltration"> Easy med infiltration</label>
-        <label><input type="radio" name="typ_anlaggning" value="Easy med markbädd"> Easy med markbädd</label>
-        <label><input type="radio" name="typ_anlaggning" value="BioTank"> BioTank</label>
-        <label><input type="radio" name="typ_anlaggning" value="BioFicient"> BioFicient</label>
-        <label><input type="radio" name="typ_anlaggning" value="BioDisc"> BioDisc</label>
-        <label><input type="radio" name="typ_anlaggning" value="Annat"> Annat:</label>
+      <select name="anl_typ" id="anlTyp"></select>
+    </div>
+    <div class="grid-2">
+      <div class="field-group">
+        <label>Fabrikat <span class="req">*</span></label>
+        <select name="anl_fabrikat" id="anlFabrikat"></select>
       </div>
-      <input type="text" name="typ_anlaggning_annat" placeholder="Ange typ…" style="margin-top:0.5rem;">
+      <div class="field-group">
+        <label>Modell <span class="req">*</span></label>
+        <select name="anl_modell" id="anlModell"></select>
+      </div>
+    </div>
+    <div class="field-group hidden" id="anlAnnatWrap">
+      <label>Ange fabrikat och modell <span class="req">*</span></label>
+      <input type="text" name="typ_anlaggning_annat" placeholder="t.ex. Wplus Biobox 5">
+    </div>
+    <p class="hint" id="anlFakta"></p>
+    <div class="field-group">
+      <label>Efterföljande rening <span class="req">*</span></label>
+      <select name="anl_efter" id="anlEfter"></select>
+    </div>
+
+    <input type="hidden" name="kontroll_json">
+    <div class="field-group">
+      <label>Kontrollpunkter enligt installationsanvisningen <span class="req">*</span></label>
+      <p class="hint" id="kontrollKalla" style="font-style:normal;"></p>
+      <div class="kontroll-list" id="kontrollList"></div>
     </div>
 
     <div class="field-group">
@@ -775,6 +793,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
+<script src="anlaggningar.js"></script>
 <script src="beslut-parser.js"></script>
 <script src="intyg-pdf.js"></script>
 <script src="app.js"></script>
