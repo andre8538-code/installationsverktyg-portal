@@ -749,12 +749,20 @@
 
     <div class="section-header no-print">Skicka till kommunen</div>
     <div class="infobox no-print">
-      1. Tryck <strong>Skriv ut / PDF</strong> längst upp och spara intyget som PDF. Filnamnet får ärende- och beslutsnumret.<br>
-      2. Tryck knappen nedan. Ett mejl öppnas i ditt eget mejlprogram, med mottagare och ärendemening ifyllda.<br>
-      3. Bifoga PDF:en och skicka. Kommunens svar kommer då till dig.
+      1. Tryck <strong>Skapa PDF</strong>. Intyget med villkor, foton och underskrift blir en PDF-fil.<br>
+      2. Tryck <strong>Dela till mejl</strong> och välj ditt mejlprogram. PDF:en följer med som bilaga, med ärendemening och text ifyllda.<br>
+      3. Kommunens adress ligger i urklipp. Klistra in den i Till-fältet om den inte redan står där, och skicka. Kommunens svar kommer då till dig.
     </div>
     <p class="hint no-print" id="kommunMailPreview"></p>
-    <a href="#" class="primary-btn no-print mail-btn disabled" id="btnMailKommun">📧 Skapa mejl till kommunen</a>
+    <div class="grid-2 no-print">
+      <button type="button" class="primary-btn mail-btn" id="btnCreatePdf" style="margin-top:0;">📄 Skapa PDF</button>
+      <button type="button" class="primary-btn mail-btn disabled" id="btnSharePdf" style="margin-top:0;">📧 Dela till mejl</button>
+    </div>
+    <p class="hint no-print" id="pdfStatus"></p>
+    <p class="hint no-print">
+      <a href="#" id="pdfDownload" class="hidden">Ladda ner PDF:en</a>
+      <a href="#" id="btnMailKommun" class="mail-link disabled">Öppna bara mejlet (bifoga PDF:en själv)</a>
+    </p>
 
     <button type="button" class="submit-btn" id="btnMarkDone">Spara och markera klar</button>
     <button type="button" class="secondary-btn" id="btnSaveCertificate">Spara utkast</button>
@@ -766,6 +774,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
 <script src="beslut-parser.js"></script>
+<script src="intyg-pdf.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

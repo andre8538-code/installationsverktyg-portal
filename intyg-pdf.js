@@ -1,0 +1,340 @@
+// ==================================================================
+// Bygger utförandeintyget som en riktig PDF-fil i telefonen (jsPDF),
+// så att den kan delas direkt till mejlprogrammet som bilaga.
+// Innehållet läses från formuläret i den ordning det står där, så nya
+// fält i formuläret kommer med automatiskt.
+// ==================================================================
+
+const JSPDF_URL = "https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js";
+let generatedPdf = null; // { file, url, name }
+
+function loadJsPdf() {
+  if (window.jspdf) return Promise.resolve(window.jspdf.jsPDF);
+  return new Promise((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = JSPDF_URL;
+    s.onload = () => resolve(window.jspdf.jsPDF);
+    s.onerror = () => reject(new Error("Kunde inte ladda PDF-verktyget (kräver internet)."));
+    document.head.appendChild(s);
+  });
+}
+
+// ---------- Läs formuläret ----------
+
+function fieldGroupValue(fg) {
+  const parts = [];
+  const radios = fg.querySelectorAll('input[type="radio"]');
+  if (radios.length) {
+    const c = [...radios].find(r => r.checked);
+    if (c) parts.push(c.value);
+  }
+  fg.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+    if (cb.checked) parts.push((cb.closest("label")?.textContent || "").replace(/\s+/g, " ").trim());
+  });
+  fg.querySelectorAll('input:not([type]), input[type="text"], input[type="number"], input[type="date"], input[type="email"], input[type="tel"], textarea')
+    .forEach(inp => {
+      const v = (inp.value || "").trim();
+      if (!v) return;
+      const unit = inp.parentElement.classList.contains("input-unit")
+        ? inp.parentElement.querySelector("span")?.textContent.trim() : "";
+      parts.push(unit ? `${v} ${unit}` : v);
+    });
+  return parts.join(", ");
+}
+
+function fieldGroupLabel(fg) {
+  const l = [...fg.children].find(c => c.tagName === "LABEL");
+  return l ? l.textContent.replace(/\*/g, "").replace(/\s+/g, " ").trim() : "";
+}
+
+// Returnerar en lista med block: {type:"section"|"sub"|"row"|"villkor", ...}
+function collectPdfBlocks(form) {
+  const blocks = [];
+  const walk = (el) => {
+    for (const c of el.children) {
+      if (c.classList.contains("no-print") || c.classList.contains("hidden")) continue;
+      if (c.id === "photoCategories" || c.classList.contains("infobox") || c.tagName === "BUTTON" || c.tagName === "HR") continue;
+      if (c.tagName === "DETAILS") continue;
+      if (c.classList.contains("section-header")) { blocks.push({ type: "section", text: c.textContent.trim() }); continue; }
+      if (c.classList.contains("tank-block")) {
+        const rows = [];
+        c.querySelectorAll(".field-group").forEach(fg => {
+          const v = fieldGroupValue(fg);
+          if (v) rows.push({ type: "row", label: fieldGroupLabel(fg), value: v });
+        });
+        if (rows.length) { blocks.push({ type: "sub", text: c.querySelector("h3")?.textContent.trim() || "" }, ...rows); }
+        continue;
+      }
+      if (c.classList.contains("grid-2") || c.classList.contains("grid-3")) { walk(c); continue; }
+      if (c.classList.contains("field-group")) {
+        if (c.querySelector("#villkorAnlaggande")) { blocks.push({ type: "villkor" }); continue; }
+        if (c.querySelector("#sigPad, [name=datum_underskrift], [name=ovriga_kommentarer]")) continue; // kommer under Intygande
+        const label = fieldGroupLabel(c);
+        if (!label) continue;
+        const value = fieldGroupValue(c);
+        const required = !!c.querySelector(".req");
+        if (value || required) blocks.push({ type: "row", label, value: value || "–" });
+      }
+    }
+  };
+  walk(form);
+  // Ta bort rubriker som inte följs av något innehåll
+  return blocks.filter((b, i) => b.type !== "section" || (blocks[i + 1] && blocks[i + 1].type !== "section"));
+}
+
+// ---------- Bilder ----------
+
+async function blobToJpeg(blob, maxDim = 1200, quality = 0.75) {
+  const bmp = await createImageBitmap(blob);
+  const scale = Math.min(1, maxDim / Math.max(bmp.width, bmp.height));
+  const c = document.createElement("canvas");
+  c.width = Math.round(bmp.width * scale);
+  c.height = Math.round(bmp.height * scale);
+  c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+  return { data: c.toDataURL("image/jpeg", quality), w: c.width, h: c.height };
+}
+
+async function collectPhotosForPdf() {
+  await ensureSignedUrls(currentPhotos);
+  const byCat = {};
+  for (const p of currentPhotos) {
+    const url = photoPublicUrl(p.storage_path);
+    if (!url) continue;
+    try {
+      const res = await fetch(url);
+      if (res.ok) (byCat[p.category_key] ||= []).push(await blobToJpeg(await res.blob()));
+    } catch (e) { console.warn("Foto kunde inte hämtas", e); }
+  }
+  for (const p of currentPendingPhotos) {
+    try { (byCat[p.category_key] ||= []).push(await blobToJpeg(p.blob)); }
+    catch (e) { console.warn("Lokalt foto kunde inte läsas", e); }
+  }
+  return byCat;
+}
+
+// Signaturen är en genomskinlig PNG; lägg den på vitt och gör JPEG (jsPDF:s PNG-läsare är känslig)
+function signatureToJpeg(dataUrl) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement("canvas");
+      c.width = img.naturalWidth; c.height = img.naturalHeight;
+      const x = c.getContext("2d");
+      x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0);
+      resolve(c.toDataURL("image/jpeg", 0.9));
+    };
+    img.onerror = () => resolve(null);
+    img.src = dataUrl;
+  });
+}
+
+// ---------- Själva PDF:en ----------
+
+async function buildIntygPdf(onProgress) {
+  const JsPDF = await loadJsPdf();
+  const form = document.getElementById("certForm");
+  const el = form.elements;
+  const doc = new JsPDF({ unit: "mm", format: "a4" });
+  const W = 210, H = 297, M = 15, LW = 62, VX = M + LW + 3, VW = W - M - VX;
+  const NAVY = [26, 58, 110], GOLD = [184, 147, 58], GREY = [110, 110, 110];
+  let y = M;
+
+  const ref = refString();
+  const ensure = (h) => { if (y + h > H - 18) { doc.addPage(); y = M; } };
+
+  // Rubrik
+  doc.setFont("helvetica", "bold"); doc.setFontSize(17); doc.setTextColor(...NAVY);
+  doc.text("Utförandeintyg", M, y + 6);
+  doc.setFont("helvetica", "normal"); doc.setFontSize(11); doc.setTextColor(60);
+  doc.text("Enskild avloppsanläggning", M, y + 12);
+  y += 17;
+  doc.setDrawColor(...GOLD); doc.setLineWidth(0.8); doc.line(M, y, W - M, y); y += 6;
+  if (ref) {
+    doc.setFont("helvetica", "bold"); doc.setFontSize(11); doc.setTextColor(0);
+    doc.splitTextToSize(ref, W - 2 * M).forEach(line => { doc.text(line, M, y); y += 5.5; });
+  }
+  doc.setFont("helvetica", "normal"); doc.setFontSize(8.5); doc.setTextColor(...GREY);
+  doc.text(`Skapat ${new Date().toLocaleString("sv-SE").slice(0, 16)}`, M, y); y += 6;
+
+  const section = (t) => {
+    ensure(14); y += 2;
+    doc.setFillColor(...NAVY); doc.rect(M, y, W - 2 * M, 7, "F");
+    doc.setFont("helvetica", "bold"); doc.setFontSize(9.5); doc.setTextColor(255);
+    doc.text(t.toUpperCase(), M + 3, y + 4.8); y += 10;
+  };
+  const sub = (t) => {
+    ensure(9);
+    doc.setFont("helvetica", "bold"); doc.setFontSize(10); doc.setTextColor(...NAVY);
+    doc.text(t, M, y + 3.5); y += 6;
+  };
+  const row = (label, value) => {
+    doc.setFontSize(9);
+    const ll = doc.splitTextToSize(label, LW);
+    const vl = doc.splitTextToSize(value, VW);
+    const h = Math.max(ll.length, vl.length) * 4.2 + 1.6;
+    ensure(h);
+    doc.setFont("helvetica", "normal"); doc.setTextColor(...GREY); doc.text(ll, M, y + 3.2);
+    doc.setTextColor(0); doc.text(vl, VX, y + 3.2);
+    y += h;
+    doc.setDrawColor(225); doc.setLineWidth(0.2); doc.line(M, y - 0.8, W - M, y - 0.8);
+  };
+  const villkor = () => {
+    const list = getVillkor().filter(v => v.grupp === "anlaggande");
+    if (!list.length) {
+      row("Villkor för anläggandet", el.villkor_last_manuellt.checked
+        ? "Bekräftat manuellt: villkoren i tillståndsbeslutet är lästa och uppfyllda." : "–");
+      return;
+    }
+    sub("Villkor för anläggandet");
+    list.forEach(v => {
+      const mark = isInlamningsVillkor(v) ? "Uppfylls genom detta intyg" : (v.ok ? "Uppfyllt" : "EJ AVBOCKAT");
+      doc.setFontSize(9);
+      const lines = doc.splitTextToSize(`${v.nr}. ${v.text}`, W - 2 * M - 8);
+      const h = lines.length * 4.2 + 6;
+      ensure(h);
+      const okColor = v.ok || isInlamningsVillkor(v) ? [30, 110, 60] : [180, 40, 40];
+      doc.setFont("helvetica", "bold"); doc.setTextColor(...okColor);
+      doc.text(v.ok || isInlamningsVillkor(v) ? "OK" : "!", M, y + 3.2);
+      doc.text(mark, M + 8, y + 3.2);
+      doc.setFont("helvetica", "normal"); doc.setTextColor(0);
+      doc.text(lines, M + 8, y + 7.4);
+      y += h;
+      doc.setDrawColor(225); doc.setLineWidth(0.2); doc.line(M, y - 0.8, W - M, y - 0.8);
+    });
+  };
+
+  for (const b of collectPdfBlocks(form)) {
+    if (b.type === "section") section(b.text);
+    else if (b.type === "sub") sub(b.text);
+    else if (b.type === "row") row(b.label, b.value);
+    else if (b.type === "villkor") villkor();
+  }
+
+  // Foton
+  onProgress && onProgress("Hämtar foton…");
+  const photos = await collectPhotosForPdf();
+  const cats = PHOTO_CATEGORIES.flatMap(g => g.items.map(i => ({ ...i, group: g.group })))
+    .filter(i => photos[i.key] && photos[i.key].length);
+  if (cats.length) {
+    section("Fotodokumentation");
+    const colW = (W - 2 * M - 6) / 2;
+    for (const cat of cats) {
+      ensure(70); sub(cat.label);
+      let col = 0, rowH = 0;
+      for (const img of photos[cat.key]) {
+        let w = colW, h = colW * img.h / img.w;
+        if (h > 95) { h = 95; w = h * img.w / img.h; }
+        if (col === 0) ensure(h + 4);
+        doc.addImage(img.data, "JPEG", M + col * (colW + 6), y, w, h);
+        rowH = Math.max(rowH, h);
+        col++;
+        if (col === 2) { y += rowH + 4; col = 0; rowH = 0; }
+      }
+      if (col) y += rowH + 4;
+    }
+  }
+
+  // Övrigt och underskrift
+  section("Intygande");
+  row("Övriga kommentarer / avvikelser", (el.ovriga_kommentarer.value || "").trim() || "–");
+  const namn = [el.fornamn.value, el.efternamn.value].filter(Boolean).join(" ");
+  row("Intygas av", [namn, el.firma.value].filter(Boolean).join(", ") || "–");
+  row("Datum", el.datum_underskrift.value || "–");
+  const sigSrc = sigDirty ? sigCanvas.toDataURL("image/png") : (currentCertificate && currentCertificate.signature_data);
+  const sig = sigSrc ? await signatureToJpeg(sigSrc) : null;
+  if (sig) {
+    ensure(32);
+    doc.setFontSize(9); doc.setTextColor(...GREY); doc.text("Underskrift", M, y + 4);
+    const r = sigCanvas.width && sigCanvas.height ? sigCanvas.height / sigCanvas.width : 0.3;
+    const sw = 70, sh = Math.min(28, sw * r);
+    doc.addImage(sig, "JPEG", VX, y, sw, sh);
+    y += sh + 2; doc.setDrawColor(150); doc.line(VX, y, VX + sw, y); y += 4;
+  }
+
+  // Sidfot på alla sidor
+  const n = doc.getNumberOfPages();
+  for (let i = 1; i <= n; i++) {
+    doc.setPage(i);
+    doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); doc.setTextColor(...GREY);
+    doc.text(ref ? `Utförandeintyg – ${ref}` : "Utförandeintyg", M, H - 8);
+    doc.text(`Sida ${i} av ${n}`, W - M, H - 8, { align: "right" });
+  }
+  return doc.output("blob");
+}
+
+function pdfFileName() {
+  const ref = refString().replace(/:/g, "-").replace(/[\\/?%*|"<>]/g, "").replace(/\s*–\s*/g, " ");
+  return (ref ? `Utförandeintyg ${ref}` : "Utförandeintyg").replace(/\s+/g, " ").trim() + ".pdf";
+}
+
+// ---------- Knappar ----------
+
+function setPdfStatus(msg, isError) {
+  const s = document.getElementById("pdfStatus");
+  s.textContent = msg;
+  s.style.color = isError ? "var(--danger)" : "";
+}
+
+function resetGeneratedPdf() {
+  if (generatedPdf) URL.revokeObjectURL(generatedPdf.url);
+  generatedPdf = null;
+  const share = document.getElementById("btnSharePdf");
+  if (share) share.classList.add("disabled");
+  const dl = document.getElementById("pdfDownload");
+  if (dl) dl.classList.add("hidden");
+  if (document.getElementById("pdfStatus")) setPdfStatus("");
+}
+
+async function onCreatePdf() {
+  const el = document.getElementById("certForm").elements;
+  if (!el.arendenr.value.trim() || !el.tillstandsnr.value.trim()) {
+    alert("Fyll i ärendenummer och beslutsnummer först, så att PDF:en och mejlet blir rätt märkta.");
+    return;
+  }
+  const btn = document.getElementById("btnCreatePdf");
+  btn.classList.add("disabled");
+  setPdfStatus("Skapar PDF…");
+  try {
+    const blob = await buildIntygPdf(setPdfStatus);
+    resetGeneratedPdf();
+    const name = pdfFileName();
+    const file = new File([blob], name, { type: "application/pdf" });
+    generatedPdf = { file, url: URL.createObjectURL(blob), name };
+    const dl = document.getElementById("pdfDownload");
+    dl.href = generatedPdf.url; dl.download = name; dl.classList.remove("hidden");
+    document.getElementById("btnSharePdf").classList.remove("disabled");
+    setPdfStatus(`PDF klar: ${name} (${(blob.size / 1024 / 1024).toFixed(1)} MB). Tryck på "Dela till mejl".`);
+  } catch (e) {
+    console.error(e);
+    setPdfStatus("Kunde inte skapa PDF: " + e.message, true);
+  } finally {
+    btn.classList.remove("disabled");
+  }
+}
+
+async function onSharePdf() {
+  if (!generatedPdf) { alert("Tryck på \"Skapa PDF\" först."); return; }
+  const el = document.getElementById("certForm").elements;
+  const to = (el.kommun_epost.value || "").trim();
+  const subject = `Utförandeintyg – ${refString()}`;
+  const body = kommunMailBody();
+
+  // Mottagaren kan inte fyllas i via delning, så lägg den i urklipp
+  if (to && navigator.clipboard) { try { await navigator.clipboard.writeText(to); } catch {} }
+
+  const data = { files: [generatedPdf.file], title: subject, text: body };
+  if (navigator.canShare && navigator.canShare({ files: data.files })) {
+    try {
+      await navigator.share(data);
+      setPdfStatus(to ? `Delad. Mottagaren ${to} ligger i urklipp om den inte redan står i Till-fältet.` : "Delad.");
+    } catch (e) {
+      if (e.name !== "AbortError") setPdfStatus("Delningen misslyckades: " + e.message, true);
+    }
+  } else {
+    // Dator eller webbläsare utan fildelning: ladda ner PDF:en och öppna mejlet
+    document.getElementById("pdfDownload").click();
+    updateKommunMail();
+    location.href = document.getElementById("btnMailKommun").href;
+    setPdfStatus("PDF:en är nedladdad. Bifoga den i mejlet som öppnades.");
+  }
+}

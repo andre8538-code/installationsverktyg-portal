@@ -177,6 +177,11 @@ function wireStaticButtons() {
   document.getElementById("btnMarkDone").onclick = () => { if (validateBeforeDone()) saveCertificate(true); };
   document.getElementById("btnPrint").onclick = printWithFileName;
   document.getElementById("beslutFile").onchange = (e) => handleBeslutUpload(e.target);
+  document.getElementById("btnCreatePdf").onclick = onCreatePdf;
+  document.getElementById("btnSharePdf").onclick = onSharePdf;
+  // En redan skapad PDF blir inaktuell så fort något i formuläret ändras
+  document.getElementById("certForm").addEventListener("input", () => resetGeneratedPdf());
+  document.getElementById("certForm").addEventListener("change", () => resetGeneratedPdf());
   document.getElementById("btnMailKommun").onclick = (e) => {
     updateKommunMail(); // bygg mejlet på nytt så att senaste ändringar i formuläret följer med
     if (e.currentTarget.classList.contains("disabled")) {
@@ -589,8 +594,12 @@ async function openEditor(id, clientId) {
     : "Ladda upp kommunens beslut. Numren, handläggaren och villkoren läses in automatiskt.");
   renderVillkor();
   updateKommunMail();
+  resetGeneratedPdf();
   renderPhotoThumbnails();
   showView("editor");
+  // Nu syns rutan och har en storlek: ge canvasen rätt mått och rita sparad signatur
+  sizeSigCanvas();
+  if (currentCertificate.signature_data && !sigDirty) drawSigFromDataUrl(currentCertificate.signature_data);
   window.scrollTo(0, 0);
 }
 
@@ -911,8 +920,15 @@ function updateKommunMail() {
   }
 
   const subject = `Utförandeintyg – ${ref}`;
+  const body = kommunMailBody();
+  btn.href = `mailto:${to}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  preview.textContent = `Till: ${to} · Ärende: ${subject}`;
+}
+
+function kommunMailBody() {
+  const el = document.getElementById("certForm").elements;
   const namn = [el.fornamn.value, el.efternamn.value].filter(Boolean).join(" ");
-  const body = [
+  return [
     "Hej,",
     "",
     `Här kommer utförandeintyg med fotodokumentation för ${el.fastighetsbeteckning.value || "fastigheten"}.`,
@@ -927,9 +943,6 @@ function updateKommunMail() {
     el.firma.value,
     el.telefon.value,
   ].filter((l, i, a) => !(l === "" && a[i - 1] === "")).join("\n");
-
-  btn.href = `mailto:${to}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-  preview.textContent = `Till: ${to} · Ärende: ${subject}`;
 }
 
 function validateBeforeDone() {
@@ -1341,13 +1354,8 @@ function wireSignaturePad() {
   sigCtx = sigCanvas.getContext("2d");
   const hint = document.querySelector(".sig-hint");
 
-  function resize() {
-    const rect = sigCanvas.parentElement.getBoundingClientRect();
-    sigCanvas.width = rect.width;
-    sigCanvas.height = rect.height;
-  }
-  resize();
-  window.addEventListener("resize", resize);
+  sizeSigCanvas();
+  window.addEventListener("resize", sizeSigCanvas);
 
   function pos(e) {
     const rect = sigCanvas.getBoundingClientRect();
@@ -1364,7 +1372,7 @@ function wireSignaturePad() {
     if (!sigDrawing) return;
     const p = pos(e);
     sigCtx.lineTo(p.x, p.y);
-    sigCtx.strokeStyle = "#00e5c0"; sigCtx.lineWidth = 2; sigCtx.lineCap = "round";
+    sigCtx.strokeStyle = "#12264f"; sigCtx.lineWidth = 2.2; sigCtx.lineCap = "round"; sigCtx.lineJoin = "round";
     sigCtx.stroke();
   }
   function end() { sigDrawing = false; }
@@ -1378,6 +1386,24 @@ function wireSignaturePad() {
   sigCanvas.addEventListener("touchend", end);
 
   document.querySelector(".sig-reset").onclick = clearSig;
+}
+
+// Sätter canvasens storlek efter rutan på skärmen utan att radera det som redan är ritat.
+// Körs när intyget visas (rutan har ingen storlek så länge den är dold) och när fönstret
+// ändrar storlek, till exempel när tangentbordet öppnas i mobilen.
+function sizeSigCanvas() {
+  if (!sigCanvas) return;
+  const rect = sigCanvas.parentElement.getBoundingClientRect();
+  const w = Math.round(rect.width), h = Math.round(rect.height);
+  if (!w || !h || (w === sigCanvas.width && h === sigCanvas.height)) return;
+  let keep = null;
+  if (sigCanvas.width && sigCanvas.height) {
+    keep = document.createElement("canvas");
+    keep.width = sigCanvas.width; keep.height = sigCanvas.height;
+    keep.getContext("2d").drawImage(sigCanvas, 0, 0);
+  }
+  sigCanvas.width = w; sigCanvas.height = h;
+  if (keep) sigCtx.drawImage(keep, 0, 0, w, h);
 }
 
 function clearSig() {

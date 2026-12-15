@@ -650,3 +650,7 @@ input[type="radio"], input[type="checkbox"] {
 .villkor-auto { display: flex; gap: 0.6rem; align-items: flex-start; padding: 0.5rem 0.2rem; line-height: 1.4; color: var(--muted); }
 .villkor-auto-mark { width: 1.2rem; text-align: center; flex-shrink: 0; }
 .villkor-auto em { font-size: 12px; }
+
+.mail-link { margin-left: 0.8rem; }
+.mail-link.disabled { opacity: 0.5; }
+#pdfDownload { margin-right: 0.8rem; }
