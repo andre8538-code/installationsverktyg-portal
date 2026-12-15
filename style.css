@@ -646,3 +646,7 @@ input[type="radio"], input[type="checkbox"] {
   font: inherit; font-size: 14px; font-weight: 600; text-align: center;
 }
 @media print { .update-banner { display: none !important; } }
+
+.villkor-auto { display: flex; gap: 0.6rem; align-items: flex-start; padding: 0.5rem 0.2rem; line-height: 1.4; color: var(--muted); }
+.villkor-auto-mark { width: 1.2rem; text-align: center; flex-shrink: 0; }
+.villkor-auto em { font-size: 12px; }

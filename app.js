@@ -804,7 +804,7 @@ async function handleBeslutUpload(input) {
   el.beslut_filnamn.value = file.name;
   el.beslut_inlast.value = new Date().toISOString();
 
-  const nAnl = parsed.villkor.filter(v => v.grupp === "anlaggande").length;
+  const nAnl = parsed.villkor.filter(v => v.grupp === "anlaggande" && !isInlamningsVillkor(v)).length;
   const missing = [];
   if (!parsed.arendenr) missing.push("ärendenummer");
   if (!parsed.beslutsnr) missing.push("beslutsnummer");
@@ -819,6 +819,12 @@ async function handleBeslutUpload(input) {
   }
   renderVillkor();
   updateKommunMail();
+}
+
+// Villkor om att själva utförandeintyget ska lämnas in kan inte vara uppfyllt
+// innan intyget har skickats, så det bockas inte av utan visas som information.
+function isInlamningsVillkor(v) {
+  return /utförandeintyg/i.test(v.text || "");
 }
 
 function norm(s) { return (s || "").toUpperCase().replace(/\s+/g, " ").trim(); }
@@ -841,6 +847,13 @@ function renderVillkor() {
   const box = document.getElementById("villkorAnlaggande");
   box.innerHTML = anl.length ? "" : '<p class="hint">Ladda upp tillståndsbeslutet så visas villkoren här.</p>';
   anl.forEach(v => {
+    if (isInlamningsVillkor(v)) {
+      const info = document.createElement("div");
+      info.className = "villkor-auto";
+      info.innerHTML = `<span class="villkor-auto-mark">✉</span> <span><b>${v.nr}.</b> ${escapeHtml(v.text)}<br><em>Uppfylls när du skickar intyget till kommunen.</em></span>`;
+      box.appendChild(info);
+      return;
+    }
     const label = document.createElement("label");
     label.innerHTML = `<input type="checkbox" ${v.ok ? "checked" : ""}> <span><b>${v.nr}.</b> ${escapeHtml(v.text)}</span>`;
     label.querySelector("input").onchange = (e) => {
@@ -927,7 +940,7 @@ function validateBeforeDone() {
   if (!el.beslut_filnamn.value) problems.push("tillståndsbeslutet är inte uppladdat");
   const anl = getVillkor().filter(v => v.grupp === "anlaggande");
   if (anl.length) {
-    const notOk = anl.filter(v => !v.ok).map(v => v.nr);
+    const notOk = anl.filter(v => !v.ok && !isInlamningsVillkor(v)).map(v => v.nr);
     if (notOk.length) problems.push(`villkor ${notOk.join(", ")} är inte avbockade`);
   } else if (!el.villkor_last_manuellt.checked) {
     problems.push("villkoren för anläggandet är inte bekräftade");
