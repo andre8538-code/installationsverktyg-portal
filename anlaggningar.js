@@ -232,9 +232,9 @@ const ANL_FABRIKAT = [
     key: "tranas", label: "Tranås Cementvarufabrik", typer: ["sla"],
     modeller: [
       ...[
-        ["2", "2 m³, 1 hushåll", "2019-09-23", 1],
-        ["4", "4 m³, 2 hushåll", "2021-04-14", 2],
-        ["xl", "Tranåsbrunnen XL 5–7 m³", "2019-09-27", null],
+        ["2", "2 m3, 1 hushåll", "2019-09-23", 1],
+        ["4", "4 m3, 2 hushåll", "2021-04-14", 2],
+        ["xl", "Tranåsbrunnen XL 5–7 m3", "2019-09-27", null],
       ].map(([k, lbl, datum, hh]) => ({
         key: `tranas_${k}`, typ: "sla", label: `Tranås slamavskiljare ${lbl}`, hushall: hh,
         kalla: `Tranås Cementvarufabrik, Läggningsanvisning slamavskiljare ${lbl} (${datum})`,
@@ -254,6 +254,85 @@ const ANL_FABRIKAT = [
           { id: "tr_avluftning", text: "Avloppssystemet avluftat över nock på hustaket", cond: false },
         ],
       })),
+    ],
+  },
+  // ------------------------------------------------------------------
+  {
+    key: "fann", label: "FANN", typer: ["sla"],
+    modeller: [
+      ...[["sa2000", "FANN SA 2000ce slamavskiljare", false], ["sa2000_pint", "FANN SA 2000ce med PINT (pump i tanken)", true]].map(([k, lbl, pint]) => ({
+        key: `fann_${k}`, typ: "sla", label: lbl,
+        kalla: "FANN, installationsanvisning SA 2000ce" + (pint ? " och PINT" : "") + " – sammanställt i Installationsreferens enskilt avlopp, 2026-12-16",
+        fakta: "5 pe WC+BDT eller 10 pe BDT · manhål 600 mm · max 1 m återfyllnad med befintliga massor (mer kräver cellplast och högst 80 cm befintliga massor)"
+          + (pint ? " · PINT: pumpbrunn Ø 600, Xylem SXM-2, 230 V/250 W" : ""),
+        kontroll: [
+          { id: "fa_gv", text: "Högsta grundvatten når aldrig över underkant av utloppet", cond: false },
+          { id: "fa_botten", text: "Minst 25 cm stenfritt grus 2–8 mm under tanken", cond: true },
+          { id: "fa_kring", text: "Minst 25 cm grus 2–8 mm runt tanken; resten befintliga massor upp till 32 mm", cond: false },
+          { id: "fa_forankring", text: "Högt grundvatten, lera eller silt – förankrad med fiberduk klass N2 minst 2 m bred, eller spännband i berg, platta eller pålar", cond: true },
+          { id: "fa_aterfyllnad", text: "Återfyllnad över tanken högst 1 m befintliga massor; vid mer: cellplast och högst 80 cm befintliga massor", cond: false },
+          { id: "fa_hals", text: "Förhöjning med FANN:s förhöjnings- och skarvsatser vid behov", cond: true },
+          ...(pint ? [
+            { id: "fa_el", text: "Eluttag med rätt IP-klass; kabel i kabelskyddsrör", cond: false },
+            { id: "fa_larm", text: "Nivålarm monterat (rekommenderas av FANN, RSK 561 85 08)", cond: false },
+            { id: "fa_backventil", text: "Backventil på pumpledningen vid pumpning över 30 m", cond: true },
+            { id: "fa_varmekabel", text: "Värmekabel på pumpledning där frysrisk finns", cond: true },
+            { id: "fa_tackning", text: "Bädden ligger ytligt med ca 30 cm täckning vid pumpning", cond: false },
+          ] : []),
+        ],
+      })),
+    ],
+  },
+  // ------------------------------------------------------------------
+  {
+    key: "uponor", label: "Uponor", typer: ["sla"],
+    modeller: [
+      {
+        key: "uponor_24_pump", typ: "sla", label: "Uponor slamavskiljare 2,4 m3 med pump",
+        kalla: "Uponor, installationsanvisning slamavskiljare 2,4 m3 – sammanställt i Installationsreferens enskilt avlopp, 2026-12-16",
+        fakta: "5 pe, 850 l/dygn · max installationsdjup 2,4 m · max grundvatten 1 135 mm (vattengång inlopp) · pump Xylem SXM3 0,55 kW",
+        kontroll: [
+          { id: "up_botten", text: "10 cm komprimerad sand eller grus under tanken", cond: false },
+          { id: "up_fall", text: "Avloppsledning hus–tank med minst 20 ‰ fall", cond: false },
+          { id: "up_gv", text: "Grundvattnet når aldrig över 1 135 mm (vattengång inlopp); installationsdjup högst 2,4 m", cond: false },
+          { id: "up_kring", text: "Kringfyllning med sand eller grus i lager om 30 cm, maskinellt komprimerat till minst 97 % SP", cond: false },
+          { id: "up_forankring", text: "Högt grundvatten – förankrad med Uponors förankringssystem (plattor och spännband)", cond: true },
+          { id: "up_utlopp", text: "Tryckledning: 40 mm upp till 50 m, 50 mm upp till 100 m", cond: false },
+          { id: "up_el", text: "El av behörig elektriker: brytare vid tanken och kopplingsdosa minst IP44 på stigarröret", cond: false },
+          { id: "up_larm", text: "Larm monterat (Uponor hänvisar till sitt trådlösa VA-larm)", cond: true },
+        ],
+      },
+      {
+        key: "uponor_10", typ: "sla", label: "Uponor slamavskiljare 1,0 m3",
+        kalla: "Uponor, installationsanvisning slamavskiljare 1,0 m3 – sammanställt i Installationsreferens enskilt avlopp, 2026-12-16",
+        fakta: "Förlängning med 400 mm förhöjningsrör och tätningsringar · fiberduk och rördelar levereras inne i tanken",
+        kontroll: [
+          { id: "up_botten", text: "10 cm komprimerad sand eller grus under tanken", cond: false },
+          { id: "up_kring", text: "Kringfyllning med sand eller grus i lager om 30 cm, maskinellt komprimerat till minst 97 % SP", cond: false },
+          { id: "up_forankring", text: "Högt grundvatten – förankrad med Uponors förankringssystem", cond: true },
+          { id: "up_forlangning", text: "Förlängning gjord med Uponors förhöjningsrör och tätningsringar", cond: true },
+          { id: "up_delar", text: "Fiberduk och rördelar som levererats inne i tanken uttagna och använda", cond: false },
+        ],
+      },
+    ],
+  },
+  // ------------------------------------------------------------------
+  {
+    key: "pipelife", label: "Pipelife", typer: ["sla"],
+    modeller: [
+      {
+        key: "pipelife_septic3", typ: "sla", label: "Pipelife Septic III trekammarbrunn",
+        kalla: "Pipelife, installationsanvisning Septic III – sammanställt i Installationsreferens enskilt avlopp, 2026-12-16",
+        fakta: "2 000 l, PE, 145 kg · 2 200 × 1 445 × 1 160 mm · max 1,5 m återfyllnad över hjässan",
+        kontroll: [
+          { id: "pl_botten", text: "Fottrampad sandbädd under tanken", cond: false },
+          { id: "pl_kring", text: "Kringfylld med komprimerad sand", cond: false },
+          { id: "pl_aterfyllnad", text: "Återfyllnad högst 1,5 m över hjässan", cond: false },
+          { id: "pl_fall", text: "Inloppsledning med minst 20 ‰ fall", cond: false },
+          { id: "pl_pumpbrunn", text: "Pumpbrunn: 110 mm rör från tanken med minst 10 ‰ fall; PE 40 på utloppet (PE 32 max 50 m vid 2,5 m lyfthöjd)", cond: true },
+          { id: "pl_forankring", text: "Högt grundvatten – tanken förankrad", cond: true },
+        ],
+      },
     ],
   },
   // ------------------------------------------------------------------
