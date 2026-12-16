@@ -176,6 +176,11 @@
   <div class="section-header">Firmans uppgifter</div>
   <form id="orgDetailsForm" class="org-box" onsubmit="return false;">
     <p class="hint" style="font-style:normal;margin:0 0 0.8rem;" id="orgDetailsHint">Fylls i automatiskt i nya intyg.</p>
+    <div id="orgIdentityFields" class="hidden">
+      <div class="field-group"><label>Firmanamn</label><input type="text" name="firmanamn"></div>
+      <div class="field-group"><label>Organisationsnummer</label><input type="text" name="orgnummer">
+        <p class="hint">Visas bara för dig som ägare.</p></div>
+    </div>
     <div class="field-group"><label>Adress</label><input type="text" name="adress"></div>
     <div class="grid-2">
       <div class="field-group"><label>Postnummer</label><input type="text" name="postnr" inputmode="numeric"></div>

@@ -1,6 +1,6 @@
 -- Migration 005 — firmauppgifter, kontaktuppgifter per användare och skydd
 -- av organisationsnumret (för en enskild firma är det ägarens personnummer).
--- Kör hela filen i Supabase SQL Editor (New query → Run). Går att köra om.
+-- Redan körd i Supabase 2026-12-16. Går att köra om.
 
 -- ---------- 1. Firmans uppgifter ------------------------------------------
 -- Adress, telefon, e-post och fakturaadress sparas samlat i details (jsonb)
