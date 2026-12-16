@@ -460,7 +460,8 @@ async function openOrgView() {
     orgNr = nr || "";
   }
   document.getElementById("orgViewNumber").textContent = orgNr && isOwner ? "Org.nr " + orgNr : "";
-  fillOrgDetailsForms(org, isOwner);
+  org._orgNr = isOwner ? orgNr : "";
+  fillOrgDetailsForms(org, isOwner, orgNr);
   document.getElementById("orgInviteCode").textContent = org.invite_code;
   document.getElementById("btnNewInviteCode").classList.toggle(
     "hidden", !(currentProfile.role === "owner" || currentProfile.is_global_admin)
@@ -597,8 +598,11 @@ async function prefillInstallator(form) {
   set("faktura_stad", d.faktura_stad || d.ort);
 }
 
-function fillOrgDetailsForms(org, isOwner) {
+function fillOrgDetailsForms(org, isOwner, orgNr) {
   const of = document.getElementById("orgDetailsForm");
+  document.getElementById("orgIdentityFields").classList.toggle("hidden", !isOwner);
+  of.elements.firmanamn.value = org.name || "";
+  of.elements.orgnummer.value = isOwner ? (orgNr || "") : "";
   const d = org.details || {};
   ORG_DETAIL_KEYS.forEach(k => { of.elements[k].value = d[k] || ""; of.elements[k].disabled = !isOwner; });
   document.getElementById("btnSaveOrgDetails").classList.toggle("hidden", !isOwner);
@@ -622,6 +626,15 @@ async function saveOrgDetails() {
   ORG_DETAIL_KEYS.forEach(k => { const v = of[k].value.trim(); if (v) details[k] = v; });
   const status = document.getElementById("orgDetailsStatus");
   status.textContent = "Sparar…";
+  // Namn och org.nr ändras via en egen funktion (org.nr får inte läsas direkt)
+  const namn = of.firmanamn.value.trim(), nr = of.orgnummer.value.trim();
+  if (namn !== (currentOrg.name || "") || (nr && nr !== (currentOrg._orgNr || ""))) {
+    const { error: idErr } = await sb.rpc("update_org_identity", { p_name: namn, p_org_number: nr || currentOrg._orgNr || "" });
+    if (idErr) { status.textContent = idErr.message; return; }
+    currentOrg.name = namn; currentOrg._orgNr = nr || currentOrg._orgNr;
+    document.getElementById("orgViewName").textContent = namn;
+    document.getElementById("orgViewNumber").textContent = currentOrg._orgNr ? "Org.nr " + currentOrg._orgNr : "";
+  }
   const { data, error } = await sb.from("organizations").update({ details })
     .eq("id", currentProfile.org_id).select("details");
   if (error || !data || !data.length) {
@@ -631,7 +644,7 @@ async function saveOrgDetails() {
     return;
   }
   status.textContent = "Sparat ✓";
-  const ctx = await loadOrgContext(); cacheOrgContext({ ...ctx, details });
+  const ctx = await loadOrgContext(); cacheOrgContext({ ...ctx, name: currentOrg.name, details });
 }
 
 async function saveMyDetails() {
