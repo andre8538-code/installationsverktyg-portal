@@ -113,10 +113,6 @@
 
     <form id="joinOrgForm" class="hidden">
       <div class="field-group">
-        <label>Organisationsnummer <span class="req">*</span></label>
-        <input type="text" id="joinOrgNumber" required>
-      </div>
-      <div class="field-group">
         <label>Inbjudningskod <span class="req">*</span></label>
         <input type="text" id="joinInviteCode" required>
         <p class="hint">Fråga firmans ägare (den som skapade kontot) om koden.</p>
@@ -166,7 +162,7 @@
   <div class="org-box">
     <p class="hint" style="font-style:normal;margin-bottom:0.8rem;">
       Kollegan skapar ett konto, väljer <b>Gå med i firma</b> och anger
-      organisationsnumret och koden nedan. Max 6 användare per firma.
+      koden nedan. Max 6 användare per firma.
     </p>
     <div class="invite-row">
       <code id="orgInviteCode" class="invite-code">…</code>
@@ -176,6 +172,39 @@
     <p class="hint" id="orgSeatsInfo"></p>
     <button class="link-btn hidden" id="btnNewInviteCode">Skapa ny kod (den gamla slutar fungera)</button>
   </div>
+
+  <div class="section-header">Firmans uppgifter</div>
+  <form id="orgDetailsForm" class="org-box" onsubmit="return false;">
+    <p class="hint" style="font-style:normal;margin:0 0 0.8rem;" id="orgDetailsHint">Fylls i automatiskt i nya intyg.</p>
+    <div class="field-group"><label>Adress</label><input type="text" name="adress"></div>
+    <div class="grid-2">
+      <div class="field-group"><label>Postnummer</label><input type="text" name="postnr" inputmode="numeric"></div>
+      <div class="field-group"><label>Ort</label><input type="text" name="ort"></div>
+    </div>
+    <div class="grid-2">
+      <div class="field-group"><label>Telefon</label><input type="tel" name="telefon"></div>
+      <div class="field-group"><label>E-post</label><input type="email" name="epost"></div>
+    </div>
+    <div class="field-group"><label>Fakturaadress – Linje 1</label><input type="text" name="faktura_linje1"></div>
+    <div class="field-group"><label>Fakturaadress – Linje 2</label><input type="text" name="faktura_linje2"></div>
+    <div class="grid-2">
+      <div class="field-group"><label>Postnummer (faktura)</label><input type="text" name="faktura_postnr" inputmode="numeric"></div>
+      <div class="field-group"><label>Ort (faktura)</label><input type="text" name="faktura_stad"></div>
+    </div>
+    <button type="button" class="primary-btn small-btn" id="btnSaveOrgDetails">Spara firmans uppgifter</button>
+    <span class="hint" id="orgDetailsStatus" style="margin-left:0.6rem;"></span>
+  </form>
+
+  <div class="section-header">Mina kontaktuppgifter</div>
+  <form id="myDetailsForm" class="org-box" onsubmit="return false;">
+    <div class="field-group"><label>Namn</label><input type="text" name="full_name"></div>
+    <div class="grid-2">
+      <div class="field-group"><label>Telefon</label><input type="tel" name="phone"></div>
+      <div class="field-group"><label>E-post</label><input type="email" name="email"></div>
+    </div>
+    <button type="button" class="primary-btn small-btn" id="btnSaveMyDetails">Spara mina uppgifter</button>
+    <span class="hint" id="myDetailsStatus" style="margin-left:0.6rem;"></span>
+  </form>
 
   <div class="section-header">Användare</div>
   <div id="orgMemberList"></div>

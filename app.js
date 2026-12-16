@@ -179,6 +179,8 @@ function wireStaticButtons() {
   document.getElementById("btnCopyInvite").onclick = copyInvite;
   document.getElementById("btnShareInvite").onclick = shareInvite;
   document.getElementById("btnNewInviteCode").onclick = regenerateInviteCode;
+  document.getElementById("btnSaveOrgDetails").onclick = saveOrgDetails;
+  document.getElementById("btnSaveMyDetails").onclick = saveMyDetails;
   document.getElementById("btnNewCertificate").onclick = () => openEditor(null, null);
   document.getElementById("btnBackToDash").onclick = goToDashboard;
   document.getElementById("btnSaveCertificate").onclick = () => saveCertificate(false);
@@ -297,12 +299,11 @@ async function onCreateOrg(e) {
 async function onJoinOrg(e) {
   e.preventDefault();
   document.getElementById("authError").classList.add("hidden");
-  const orgNumber = document.getElementById("joinOrgNumber").value.trim();
-  const inviteCode = document.getElementById("joinInviteCode").value.trim();
+  const inviteCode = document.getElementById("joinInviteCode").value.trim().toLowerCase();
   const fullName = document.getElementById("joinFullName").value.trim();
 
-  const { error } = await sb.rpc("join_organization", {
-    p_org_number: orgNumber, p_invite_code: inviteCode, p_full_name: fullName,
+  const { error } = await sb.rpc("join_organization_by_code", {
+    p_invite_code: inviteCode, p_full_name: fullName,
   });
   if (error) return showAuthError(error.message);
   await loadSessionAndRoute();
@@ -434,11 +435,17 @@ async function openOrgView() {
     return;
   }
   showView("org");
-  const { data: org, error } = await sb
+  // org_number läses inte direkt (det kan vara ägarens personnummer); ägaren får det via my_org_number()
+  let { data: org, error } = await sb
     .from("organizations")
-    .select("id, name, org_number, invite_code")
+    .select("id, name, invite_code, details")
     .eq("id", currentProfile.org_id)
     .maybeSingle();
+  if (error) {
+    // Migration 005 ännu inte körd: läs som förut
+    ({ data: org, error } = await sb.from("organizations")
+      .select("id, name, org_number, invite_code").eq("id", currentProfile.org_id).maybeSingle());
+  }
   if (error || !org) {
     console.error(error);
     document.getElementById("orgViewName").textContent = "Kunde inte läsa firman";
@@ -446,7 +453,14 @@ async function openOrgView() {
   }
   currentOrg = org;
   document.getElementById("orgViewName").textContent = org.name;
-  document.getElementById("orgViewNumber").textContent = "Org.nr " + org.org_number;
+  const isOwner = currentProfile.role === "owner" || currentProfile.is_global_admin;
+  let orgNr = org.org_number || "";
+  if (!orgNr && isOwner) {
+    const { data: nr } = await sb.rpc("my_org_number");
+    orgNr = nr || "";
+  }
+  document.getElementById("orgViewNumber").textContent = orgNr && isOwner ? "Org.nr " + orgNr : "";
+  fillOrgDetailsForms(org, isOwner);
   document.getElementById("orgInviteCode").textContent = org.invite_code;
   document.getElementById("btnNewInviteCode").classList.toggle(
     "hidden", !(currentProfile.role === "owner" || currentProfile.is_global_admin)
@@ -502,7 +516,6 @@ function inviteText() {
   return `Gå med i ${currentOrg.name} i Installationsintyg:\n` +
     `${location.origin}\n\n` +
     `Skapa konto → Gå med i firma\n` +
-    `Org.nr: ${currentOrg.org_number}\n` +
     `Inbjudningskod: ${currentOrg.invite_code}`;
 }
 
@@ -526,7 +539,7 @@ async function shareInvite() {
 async function regenerateInviteCode() {
   if (!currentOrg) return;
   if (!confirm("Skapa en ny kod? Den gamla koden slutar fungera direkt. Befintliga användare påverkas inte.")) return;
-  const bytes = crypto.getRandomValues(new Uint8Array(4));
+  const bytes = crypto.getRandomValues(new Uint8Array(6));
   const code = Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
   const { data, error } = await sb
     .from("organizations")
@@ -540,6 +553,102 @@ async function regenerateInviteCode() {
   }
   currentOrg.invite_code = data[0].invite_code;
   document.getElementById("orgInviteCode").textContent = currentOrg.invite_code;
+}
+
+// ---------- Firmans och användarens uppgifter (fylls i nya intyg) ----------
+
+const ORG_DETAIL_KEYS = ["adress", "postnr", "ort", "telefon", "epost", "faktura_linje1", "faktura_linje2", "faktura_postnr", "faktura_stad"];
+
+function cacheOrgContext(ctx) {
+  try { localStorage.setItem("orgContext_" + currentProfile.org_id, JSON.stringify(ctx)); } catch {}
+}
+
+async function loadOrgContext() {
+  let ctx = null;
+  try { ctx = JSON.parse(localStorage.getItem("orgContext_" + currentProfile.org_id) || "null"); } catch {}
+  if (navigator.onLine) {
+    const [{ data: org }, { data: me }] = await Promise.all([
+      sb.from("organizations").select("name, details").eq("id", currentProfile.org_id).maybeSingle(),
+      sb.from("profiles").select("full_name, phone, email").eq("id", currentProfile.id).maybeSingle(),
+    ]);
+    if (org || me) {
+      ctx = { name: org?.name || ctx?.name || "", details: org?.details || ctx?.details || {},
+              me: { ...(ctx?.me || {}), ...(me || {}) } };
+      cacheOrgContext(ctx);
+    }
+  }
+  return ctx || { name: "", details: {}, me: {} };
+}
+
+async function prefillInstallator(form) {
+  const ctx = await loadOrgContext();
+  const d = ctx.details || {}, me = ctx.me || {};
+  const el = form.elements;
+  const set = (name, v) => { if (el[name] && !el[name].value && v) el[name].value = v; };
+  const namn = (me.full_name || currentProfile.full_name || "").trim().split(/\s+/);
+  set("firma", ctx.name);
+  set("fornamn", namn.length > 1 ? namn.slice(0, -1).join(" ") : namn[0]);
+  set("efternamn", namn.length > 1 ? namn[namn.length - 1] : "");
+  set("email", me.email || (currentUser && currentUser.email) || d.epost);
+  set("telefon", me.phone || d.telefon);
+  set("faktura_linje1", d.faktura_linje1 || d.adress);
+  set("faktura_linje2", d.faktura_linje2);
+  set("faktura_postnr", d.faktura_postnr || d.postnr);
+  set("faktura_stad", d.faktura_stad || d.ort);
+}
+
+function fillOrgDetailsForms(org, isOwner) {
+  const of = document.getElementById("orgDetailsForm");
+  const d = org.details || {};
+  ORG_DETAIL_KEYS.forEach(k => { of.elements[k].value = d[k] || ""; of.elements[k].disabled = !isOwner; });
+  document.getElementById("btnSaveOrgDetails").classList.toggle("hidden", !isOwner);
+  document.getElementById("orgDetailsHint").textContent = isOwner
+    ? "Fylls i automatiskt i nya intyg."
+    : "Fylls i automatiskt i nya intyg. Bara firmans ägare kan ändra dem.";
+  document.getElementById("orgDetailsStatus").textContent = "";
+  document.getElementById("myDetailsStatus").textContent = "";
+  sb.from("profiles").select("full_name, phone, email").eq("id", currentProfile.id).maybeSingle()
+    .then(({ data }) => {
+      const mf = document.getElementById("myDetailsForm").elements;
+      mf.full_name.value = data?.full_name || currentProfile.full_name || "";
+      mf.phone.value = data?.phone || "";
+      mf.email.value = data?.email || (currentUser && currentUser.email) || "";
+    });
+}
+
+async function saveOrgDetails() {
+  const of = document.getElementById("orgDetailsForm").elements;
+  const details = {};
+  ORG_DETAIL_KEYS.forEach(k => { const v = of[k].value.trim(); if (v) details[k] = v; });
+  const status = document.getElementById("orgDetailsStatus");
+  status.textContent = "Sparar…";
+  const { data, error } = await sb.from("organizations").update({ details })
+    .eq("id", currentProfile.org_id).select("details");
+  if (error || !data || !data.length) {
+    console.error(error);
+    status.textContent = error && /details/.test(error.message)
+      ? "Databasen behöver uppdateras (kör SQL/005 i Supabase)." : "Kunde inte spara.";
+    return;
+  }
+  status.textContent = "Sparat ✓";
+  const ctx = await loadOrgContext(); cacheOrgContext({ ...ctx, details });
+}
+
+async function saveMyDetails() {
+  const mf = document.getElementById("myDetailsForm").elements;
+  const upd = { full_name: mf.full_name.value.trim(), phone: mf.phone.value.trim() || null, email: mf.email.value.trim() || null };
+  const status = document.getElementById("myDetailsStatus");
+  status.textContent = "Sparar…";
+  const { data, error } = await sb.from("profiles").update(upd).eq("id", currentProfile.id).select("id");
+  if (error || !data || !data.length) {
+    console.error(error);
+    status.textContent = error && /phone|email/.test(error.message)
+      ? "Databasen behöver uppdateras (kör SQL/005 i Supabase)." : "Kunde inte spara.";
+    return;
+  }
+  currentProfile.full_name = upd.full_name;
+  status.textContent = "Sparat ✓";
+  await loadOrgMembers();
 }
 
 function flashButton(id, text) {
@@ -603,6 +712,7 @@ async function openEditor(id, clientId) {
     };
     document.getElementById("btnDeleteCertificate").classList.add("hidden");
     restoreAnlaggning(form, {});
+    await prefillInstallator(form).catch(e => console.warn("Kunde inte förifylla installatör", e));
     captureGPS(true); // försök hämta position automatiskt för nya intyg
   }
 
