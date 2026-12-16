@@ -64,6 +64,31 @@
         <input type="password" id="loginPassword" required>
       </div>
       <button type="submit" class="primary-btn">Logga in</button>
+      <p class="hint" style="text-align:center;"><button type="button" class="link-btn" id="btnForgot">Glömt lösenordet?</button></p>
+    </form>
+
+    <form id="forgotForm" class="hidden">
+      <p class="hint">Skriv din e-postadress så skickar vi en länk där du väljer ett nytt lösenord.</p>
+      <div class="field-group">
+        <label>E-post <span class="req">*</span></label>
+        <input type="email" id="forgotEmail" required>
+      </div>
+      <button type="submit" class="primary-btn">Skicka länk</button>
+      <p class="hint" id="forgotStatus"></p>
+      <p class="hint" style="text-align:center;"><button type="button" class="link-btn" id="btnForgotBack">Tillbaka till inloggning</button></p>
+    </form>
+
+    <form id="newPasswordForm" class="hidden">
+      <p class="hint">Välj ett nytt lösenord för ditt konto.</p>
+      <div class="field-group">
+        <label>Nytt lösenord (minst 6 tecken) <span class="req">*</span></label>
+        <input type="password" id="newPassword" required minlength="6" autocomplete="new-password">
+      </div>
+      <div class="field-group">
+        <label>Upprepa lösenordet <span class="req">*</span></label>
+        <input type="password" id="newPassword2" required minlength="6" autocomplete="new-password">
+      </div>
+      <button type="submit" class="primary-btn">Spara nytt lösenord</button>
     </form>
 
     <form id="signupForm" class="hidden">

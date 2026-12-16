@@ -2,6 +2,8 @@
 // Installationsintyg-portal — app.js
 // ==================================================================
 
+// Kommer användaren från en återställningslänk? Läs innan klienten tar bort det ur adressen.
+let passwordRecovery = /type=recovery/.test(location.hash + location.search);
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 const PHOTO_BUCKET = "certificate-photos";
 
@@ -85,13 +87,16 @@ async function init() {
   await updateSyncBadge();
 
   const { data: { session } } = await sb.auth.getSession();
-  if (session) {
+  if (passwordRecovery && session) {
+    showNewPasswordForm();
+  } else if (session) {
     await loadSessionAndRoute();
   } else {
     showView("auth");
   }
 
   sb.auth.onAuthStateChange((event) => {
+    if (event === "PASSWORD_RECOVERY") { passwordRecovery = true; showNewPasswordForm(); return; }
     if (event === "SIGNED_OUT") {
       currentUser = null;
       currentProfile = null;
@@ -165,6 +170,13 @@ function wireStaticButtons() {
   document.getElementById("tabSignup").onclick = () => switchAuthTab("signup");
 
   document.getElementById("loginForm").onsubmit = onLogin;
+  document.getElementById("btnForgot").onclick = () => {
+    document.getElementById("forgotEmail").value = document.getElementById("loginEmail").value;
+    showAuthForm("forgotForm");
+  };
+  document.getElementById("btnForgotBack").onclick = () => switchAuthTab("login");
+  document.getElementById("forgotForm").onsubmit = onForgot;
+  document.getElementById("newPasswordForm").onsubmit = onNewPassword;
   document.getElementById("signupForm").onsubmit = onSignup;
   document.getElementById("createOrgForm").onsubmit = onCreateOrg;
   document.getElementById("joinOrgForm").onsubmit = onJoinOrg;
@@ -233,6 +245,9 @@ function switchAuthTab(tab) {
   document.getElementById("tabSignup").classList.toggle("active", tab === "signup");
   document.getElementById("loginForm").classList.toggle("hidden", tab !== "login");
   document.getElementById("signupForm").classList.toggle("hidden", tab !== "signup");
+  document.getElementById("forgotForm").classList.add("hidden");
+  document.getElementById("newPasswordForm").classList.add("hidden");
+  document.querySelector(".auth-tabs").classList.remove("hidden");
   document.getElementById("orgSetupBlock").classList.add("hidden");
   document.getElementById("loginSignupBlock").classList.remove("hidden");
 }
@@ -246,6 +261,41 @@ function showAuthError(msg) {
   const el = document.getElementById("authError");
   el.textContent = msg;
   el.classList.remove("hidden");
+}
+
+function showAuthForm(id) {
+  ["loginForm", "signupForm", "forgotForm", "newPasswordForm"].forEach(f =>
+    document.getElementById(f).classList.toggle("hidden", f !== id));
+  document.querySelector(".auth-tabs").classList.toggle("hidden", id === "forgotForm" || id === "newPasswordForm");
+  document.getElementById("authError").classList.add("hidden");
+}
+
+function showNewPasswordForm() {
+  showView("auth");
+  document.getElementById("orgSetupBlock").classList.add("hidden");
+  document.getElementById("loginSignupBlock").classList.remove("hidden");
+  showAuthForm("newPasswordForm");
+}
+
+async function onForgot(e) {
+  e.preventDefault();
+  const email = document.getElementById("forgotEmail").value.trim();
+  const status = document.getElementById("forgotStatus");
+  status.textContent = "Skickar…";
+  const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
+  if (error) { status.textContent = ""; return showAuthError(error.message); }
+  status.textContent = "Klart. Om adressen finns får du ett mejl med en länk inom några minuter. Kolla även skräpposten.";
+}
+
+async function onNewPassword(e) {
+  e.preventDefault();
+  const pw = document.getElementById("newPassword").value, pw2 = document.getElementById("newPassword2").value;
+  if (pw !== pw2) return showAuthError("Lösenorden är inte likadana.");
+  const { error } = await sb.auth.updateUser({ password: pw });
+  if (error) return showAuthError(error.message);
+  passwordRecovery = false;
+  history.replaceState(null, "", location.pathname);
+  await loadSessionAndRoute();
 }
 
 async function onLogin(e) {
