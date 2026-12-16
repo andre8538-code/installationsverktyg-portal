@@ -41,6 +41,14 @@ const PHOTO_CATEGORIES = [
     { key: "pumppaket_foto", label: "Pumppaket" },
     { key: "larmutrustning", label: "Larmutrustning" },
   ]},
+  { group: "Kommunens kontrollpunkter", items: [
+    { key: "oversikt_hus", label: "Översiktsbild: anläggningens läge i förhållande till huset" },
+    { key: "slamavskiljare_tror", label: "Slamavskiljare med T-rör / utlopp" },
+    { key: "fordelningsbrunn_foto", label: "Fördelningsbrunn" },
+    { key: "fosforrening_foto", label: "Fosforrening" },
+    { key: "grundvattenror_foto", label: "Grundvattenrör" },
+    { key: "utslappspunkt_foto", label: "Utsläppspunkt" },
+  ]},
   { group: "Avslutad installation", items: [
     { key: "overtackt_anlaggning", label: "Övertäckt anläggning" },
     { key: "besiktningsluckor", label: "Besiktnings- och serviceluckor" },
@@ -787,6 +795,7 @@ function onAnlModellChanged() {
 function restoreAnlaggning(form, data) {
   const el = form.elements;
   let typ = data.anl_typ || "", fab = data.anl_fabrikat || "", mod = data.anl_modell || "", efter = data.anl_efter || "";
+  if (ANL_GAMLA_EFTERSTEG[efter]) efter = ANL_GAMLA_EFTERSTEG[efter];
   if (!fab && data.typ_anlaggning && ANL_GAMLA_TYPER[data.typ_anlaggning]) {
     const g = ANL_GAMLA_TYPER[data.typ_anlaggning];
     typ = g.typ; fab = g.fabrikat; mod = g.modell; efter = efter || g.efter || "";

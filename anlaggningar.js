@@ -16,7 +16,7 @@ const ANL_TYPER = [
 ];
 
 const ANL_EFTERSTEG = [
-  "Utsläppsbädd", "Markbädd", "Infiltration", "Kingspan BAGA BioModul", "Efterpoleringstunnlar",
+  "Utsläppsbädd", "Markbädd", "Infiltration", "Biomoduler / kompaktfilter", "Efterpoleringstunnlar",
   "Utsläpp direkt till dike", "Annat",
 ];
 
@@ -172,6 +172,92 @@ const ANL_FABRIKAT = [
   },
   // ------------------------------------------------------------------
   {
+    key: "watersystems", label: "Watersystems (WSB Clean)", typer: ["mrv"],
+    modeller: [
+      ...[
+        ["1_singel", "1 hushåll, singelbrunn (betong)", 1, "2026-01-12", "betong"],
+        ["1_dubbel", "1 hushåll, dubbelbrunn (betong)", 1, "2022-09-22", "betong"],
+        ["1_trio", "1 hushåll, Trio plastbrunn", 1, "2026-10-22", "plast"],
+        ["2_singel", "2 hushåll, singelbrunn (betong)", 2, "2023-09-05", "betong"],
+        ["2_dubbel", "2 hushåll, dubbelbrunn (betong)", 2, "2024-10-17", "betong"],
+        ["3", "3 hushåll (betong)", 3, "2023-10-26", "betong"],
+        ["4", "4 hushåll (betong)", 4, "2023-10-26", "betong"],
+        ["25pe", "25 PE SOP (betong)", null, "2022-09-26", "betong"],
+      ].map(([k, lbl, hh, datum, mat]) => ({
+        key: `wsb_${k}`, label: `WSB Clean, ${lbl}`, hushall: hh,
+        kalla: `Watersystems, Installationsanvisning WSB Clean ${lbl} (${datum})`,
+        fakta: mat === "plast"
+          ? "Förhöjningshals max 500 mm · locken 3–8 cm över mark · styrskåp högst 10 m från brunnen · utan självfall krävs extern WSB-pumpbrunn"
+          : "Förhöjningsringar max 500 mm utan att fråga leverantören · styrskåp högst 10 m från brunnen · pumpning max 1 m lyfthöjd och 10 m tryckledning (PEM 40)",
+        kontroll: mat === "plast" ? [
+          { id: "wp_botten", text: "Komprimerat underlag av sand/grus minst 0,2 m (eller betongplatta)", cond: false },
+          { id: "wp_inlopp", text: "Inlopp A riktat mot inkommande ledning; rätt variant (standard/spegelvänd) kontrollerad", cond: false },
+          { id: "wp_vatten", text: "Fixerad genom att halva volymen i alla tre kamrarna fylldes med vatten; vattennivån minst lika hög som fyllnaden under återfyllning", cond: false },
+          { id: "wp_fyllnad", text: "Återfyllning med rundkornig sand/grus (1-4 till 2-16) i lager om 30 cm, handpackat med 15 kg handstamp – ingen motordriven padda, ingen utgrävd jord", cond: false },
+          { id: "wp_betong", text: "Osäker mark eller högt grundvatten – minst 0,25 m jordfuktig betong B15 runt sockeln, utlagd för hand, och dränering under anläggningen", cond: true },
+          { id: "wp_forstarkning", text: "Förstärkningsröret (K) justerat 5–8 cm under mark, fyllt med sand och proppen monterad", cond: false },
+          { id: "wp_hals", text: "Förhöjningshalsen högst 500 mm; locken 3–8 cm över marknivå", cond: false },
+          { id: "wp_pumpbrunn", text: "Självfall saknas – extern WSB-pumpbrunn installerad (helst med bräddavlopp) och pumpen provisoriskt inkopplad", cond: true },
+          { id: "wp_ror", text: "Ø 110 mm rör från anslutning B till styrskåpet utan böjar; tre 30°-böjar upp under skåpet", cond: false },
+          { id: "wp_avluftning", text: "Avluftning med uppstick minst 50 cm över mark", cond: false },
+          { id: "w_skap", text: "Styrskåpet högst 10 m från brunnen; grus eller makadam runt brunn och skåp", cond: false },
+          { id: "w_el", text: "Fast 230 V till skåpets uttag (3-ledare 1,5 mm², 10 A) med separat jordfelsbrytare, utförd av elektriker", cond: false },
+          { id: "w_ovidkommande", text: "Inget drän-, regn- eller backspolningsvatten leds till reningsverket", cond: false },
+          { id: "w_lock", text: "Locken fastsatta och barnsäkra", cond: false },
+          { id: "w_kontrollplan", text: "Watersystems kontrollplan ifylld på deras hemsida för att beställa driftsättning", cond: false },
+        ] : [
+          { id: "wb_botten", text: "Stadig, jämn och avvägd botten med 10–20 cm packat grus eller makadam", cond: false },
+          { id: "wb_lyft", text: "Brunnarna lyfta med vajerlyft och bult (M24 brunn, M16 kona), inte lyftklor; lyftverktygen borttagna efter lyft", cond: false },
+          { id: "wb_avstand", text: "Flera brunnar: placerade i gemensam grop med ca 0,5–1 m mellanrum", cond: true },
+          { id: "wb_tatning", text: "Tätningslisten (27×27 mm) centrerad på bottendelens yttre fläns; konan nedlyft rakt ovanifrån utan att gunga", cond: false },
+          { id: "wb_kona", text: "Hålet i konan riktat rakt mot styrskåpets plats", cond: false },
+          { id: "wb_flock", text: "Flockningsmedelstanken lyft upp och ställd på mellanväggen", cond: true },
+          { id: "wb_hojd", text: "Förhöjningsringar högst 500 mm; locket i eller strax över marknivå", cond: false },
+          { id: "wb_grundvatten", text: "Grundvattnet kan nå utloppsrörets underkant – dränering utförd", cond: true },
+          { id: "wb_fyllnad", text: "Återfyllning utan stora stenar, väl packad särskilt under och runt ledningarna", cond: false },
+          { id: "wb_utlopp", text: "Utlopp med självfall, eller pumpning i PEM 40 (max 1 m lyft, 10 m) med bräddavlopp via grenrör 45°", cond: false },
+          { id: "wb_kabelskydd", text: "Ø 110 mm dubbelväggigt kabelskydd eller markrör till styrskåpet utan skarpa böjar; tre 30°-böjar upp under skåpet", cond: false },
+          { id: "wb_avluftning", text: "Avluftning från konan till snöfri plats, med konstant lutning uppåt (inget vattenlås)", cond: false },
+          { id: "w_skap", text: "Styrskåpet högst 10 m från brunnen, nedgrävt så att undre luckans nederkant hamnar 5–10 cm under mark; grus runt brunn och skåp", cond: false },
+          { id: "w_el", text: "Fast 230 V till skåpets uttag (3-ledare 1,5 mm², 10 A) med separat jordfelsbrytare, utförd av elektriker", cond: false },
+          { id: "w_ovidkommande", text: "Inget drän-, regn- eller backspolningsvatten leds till reningsverket", cond: false },
+          { id: "w_lock", text: "Locken fastsatta och barnsäkra (lockringen fastskruvad)", cond: false },
+          { id: "w_kontrollplan", text: "Watersystems kontrollplan ifylld på deras hemsida för att beställa driftsättning", cond: false },
+        ],
+      })),
+    ],
+  },
+  // ------------------------------------------------------------------
+  {
+    key: "tranas", label: "Tranås Cementvarufabrik", typer: ["sla"],
+    modeller: [
+      ...[
+        ["2", "2 m³, 1 hushåll", "2019-09-23", 1],
+        ["4", "4 m³, 2 hushåll", "2021-04-14", 2],
+        ["xl", "Tranåsbrunnen XL 5–7 m³", "2019-09-27", null],
+      ].map(([k, lbl, datum, hh]) => ({
+        key: `tranas_${k}`, typ: "sla", label: `Tranås slamavskiljare ${lbl}`, hushall: hh,
+        kalla: `Tranås Cementvarufabrik, Läggningsanvisning slamavskiljare ${lbl} (${datum})`,
+        fakta: k === "xl" ? "Grop minst 2,8 m i diameter · stålfiberbetong · EN 12566-1"
+          : k === "4" ? "Två brunnar i gemensam grop, 0,5–1 m mellanrum · stålfiberbetong · EN 12566-1"
+          : "Grop minst 2 m i diameter · stålfiberbetong · EN 12566-1",
+        kontroll: [
+          { id: "tr_botten", text: "Stadig, jämn och avvägd botten med 10–20 cm packat grus eller makadam", cond: false },
+          { id: "tr_lyft", text: k === "xl" ? "Lyft med vajerögla och bult (M24 botten, M16 kona) och minst 2 m långa stroppar" : "Lyft med CE-märkta lyftsaxar för 60–75 mm gods och 2 000 kg; bottendelen inte släpad i sidled", cond: false },
+          ...(k === "4" ? [{ id: "tr_mellan", text: "Mellanföringsröret monterat; långt T-rör vid utloppet på brunn 1 och kort T-rör vid utloppet på brunn 2", cond: false }]
+            : [{ id: "tr_tror", text: k === "xl" ? "Inkommande rör inskjutet ca 100 mm; utgående ledning ansluten till det utstickande röret" : "T-röret monterat på utgående ledning i tredje kammaren", cond: false }]),
+          { id: "tr_muffar", text: "Gummimuffar monterade vid in- och utlopp; anslutande rör sticker in ca 100 mm", cond: false },
+          { id: "tr_tatning", text: "Tätningslisterna rätt placerade och konorna lyfta rakt på plats", cond: false },
+          { id: "tr_grundvatten", text: "Grundvattnet kan nå utloppsrörets underkant – dränering utförd", cond: true },
+          { id: "tr_fyllnad", text: "Återfyllning utan stora stenar, väl packad särskilt under och runt ledningarna", cond: false },
+          { id: "tr_vattenfylld", text: "Brunnen vattenfylld från kammare tre till ett före drifttagning", cond: false },
+          { id: "tr_avluftning", text: "Avloppssystemet avluftat över nock på hustaket", cond: false },
+        ],
+      })),
+    ],
+  },
+  // ------------------------------------------------------------------
+  {
     key: "annat", label: "Annat fabrikat", typer: ["mrv", "sla", "annat"],
     modeller: [
       {
@@ -188,6 +274,9 @@ const ANL_FABRIKAT = [
     ],
   },
 ];
+
+// Äldre namn på efterföljande rening
+const ANL_GAMLA_EFTERSTEG = { "Kingspan BAGA BioModul": "Biomoduler / kompaktfilter" };
 
 // Gamla intyg hade fasta BAGA-val; översätt dem till katalogen
 const ANL_GAMLA_TYPER = {

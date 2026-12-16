@@ -619,6 +619,109 @@
       </div>
     </div>
 
+    <!-- ── LEDNINGAR, BRUNNAR OCH PUMP ── -->
+    <!-- Frågor som kommunernas utförandeintyg har gemensamt, oavsett fabrikat -->
+    <div class="section-header">Ledningar, slamavskiljare och pump</div>
+
+    <div class="field-group">
+      <label>Rörledningar lagda fackmannamässigt (storlek, material, lutning, täthet)</label>
+      <div class="radio-group row">
+        <label><input type="radio" name="ror_fackmannamassigt" value="Ja"> Ja</label>
+        <label><input type="radio" name="ror_fackmannamassigt" value="Nej"> Nej</label>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="field-group">
+        <label>Slamavskiljare / tank är</label>
+        <div class="radio-group row">
+          <label><input type="radio" name="sa_ny" value="Ny"> Ny</label>
+          <label><input type="radio" name="sa_ny" value="Befintlig"> Befintlig</label>
+          <label><input type="radio" name="sa_ny" value="Ej aktuellt"> Ej aktuellt</label>
+        </div>
+      </div>
+      <div class="field-group">
+        <label>Våtvolym</label>
+        <div class="input-unit"><input type="number" name="sa_vatvolym" step="0.1"><span>m3</span></div>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="field-group">
+        <label>T-rör på utloppet</label>
+        <div class="radio-group row">
+          <label><input type="radio" name="sa_tror" value="Ja"> Ja</label>
+          <label><input type="radio" name="sa_tror" value="Nej"> Nej</label>
+          <label><input type="radio" name="sa_tror" value="Ej aktuellt"> Ej aktuellt</label>
+        </div>
+      </div>
+      <div class="field-group">
+        <label>Täthetskontroll (vattenfylld och kontrollerad)</label>
+        <div class="radio-group row">
+          <label><input type="radio" name="sa_tathet" value="Ja"> Ja</label>
+          <label><input type="radio" name="sa_tathet" value="Nej"> Nej</label>
+        </div>
+      </div>
+    </div>
+
+    <div class="field-group">
+      <label>Luftning av slamavskiljare/reningsverk</label>
+      <div class="radio-group row">
+        <label><input type="radio" name="sa_luftning" value="Över tak"> Över tak</label>
+        <label><input type="radio" name="sa_luftning" value="Separat luftningsrör"> Separat luftningsrör</label>
+        <label><input type="radio" name="sa_luftning" value="Annat, se kommentar"> Annat</label>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="field-group">
+        <label>Pump</label>
+        <select name="pump_placering">
+          <option value="">Välj…</option>
+          <option>Ingen pump (självfall)</option>
+          <option>Separat pumpbrunn före slamavskiljaren</option>
+          <option>Separat pumpbrunn efter slamavskiljaren</option>
+          <option>Pump i slamavskiljaren/tanken</option>
+          <option>Pump i reningsverket</option>
+          <option>Annat, se kommentar</option>
+        </select>
+      </div>
+      <div class="field-group">
+        <label>Nivålarm/driftlarm på pump</label>
+        <div class="radio-group row">
+          <label><input type="radio" name="pump_larm" value="Ja"> Ja</label>
+          <label><input type="radio" name="pump_larm" value="Nej"> Nej</label>
+          <label><input type="radio" name="pump_larm" value="Ej aktuellt"> Ej aktuellt</label>
+        </div>
+      </div>
+    </div>
+
+    <div class="field-group">
+      <label>Fördelningsbrunn</label>
+      <div class="radio-group row">
+        <label><input type="radio" name="fordelningsbrunn" value="Ja"> Ja</label>
+        <label><input type="radio" name="fordelningsbrunn" value="Nej"> Nej</label>
+      </div>
+    </div>
+
+    <div class="field-group">
+      <label>Fosforreduktion</label>
+      <div class="check-group">
+        <label><input type="checkbox" name="fosfor_kemfallning"> Kemisk fällning</label>
+        <label><input type="checkbox" name="fosfor_falla"> Fosforfälla/fosforfilter</label>
+      </div>
+      <input type="text" name="fosfor_fabrikat" placeholder="Fabrikat och modell (om fosforreduktion finns)" style="margin-top:0.5rem;">
+    </div>
+
+    <div class="field-group">
+      <label>Serviceavtal tecknat (reningsverk)</label>
+      <div class="radio-group row">
+        <label><input type="radio" name="serviceavtal" value="Ja"> Ja</label>
+        <label><input type="radio" name="serviceavtal" value="Nej"> Nej</label>
+        <label><input type="radio" name="serviceavtal" value="Ej aktuellt"> Ej aktuellt</label>
+      </div>
+    </div>
+
     <!-- ── RECIPIENT ── -->
     <div class="section-header">Recipient</div>
 
@@ -641,8 +744,49 @@
     </div>
 
     <div class="field-group">
+      <label>Bäddens läge</label>
+      <div class="radio-group row">
+        <label><input type="radio" name="badd_lage" value="Under markytan"> Under markytan</label>
+        <label><input type="radio" name="badd_lage" value="I markytan"> I markytan</label>
+        <label><input type="radio" name="badd_lage" value="Upphöjd"> Upphöjd</label>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="field-group">
+        <label>Antal spridningsledningar</label>
+        <input type="number" name="spridning_antal" min="0">
+      </div>
+      <div class="field-group">
+        <label>Längd per spridningsledning</label>
+        <div class="input-unit"><input type="number" name="spridning_langd" step="0.1"><span>m</span></div>
+      </div>
+    </div>
+
+    <div class="field-group">
       <label>Spridningsledningar höjd över högsta grundvattenyta</label>
       <div class="input-unit"><input type="number" name="spridning_hojd"><span>cm</span></div>
+    </div>
+
+    <div class="field-group">
+      <label>Spridningsledningar i förhållande till ursprunglig markyta (+ över, - under)</label>
+      <div class="input-unit"><input type="number" name="spridning_mark"><span>cm</span></div>
+    </div>
+
+    <div class="grid-2">
+      <div class="field-group">
+        <label>Antal biomoduler/kompaktfilter</label>
+        <input type="number" name="moduler_antal" min="0">
+      </div>
+      <div class="field-group">
+        <label>Fabrikat, moduler/filter</label>
+        <input type="text" name="moduler_fabrikat">
+      </div>
+    </div>
+
+    <div class="field-group">
+      <label>Utsläppspunkt för renat vatten</label>
+      <input type="text" name="utslappspunkt" placeholder="t.ex. infiltrerar i marken, dike, åkerdränering">
     </div>
 
     <div class="grid-2">
@@ -707,6 +851,25 @@
       </div>
     </div>
 
+    <div class="field-group">
+      <label>Grundvattenrör installerat</label>
+      <div class="radio-group row">
+        <label><input type="radio" name="gvror" value="Ja"> Ja</label>
+        <label><input type="radio" name="gvror" value="Nej"> Nej</label>
+        <label><input type="radio" name="gvror" value="Ej aktuellt"> Ej aktuellt</label>
+      </div>
+    </div>
+    <div class="grid-2">
+      <div class="field-group">
+        <label>Grundvattenrör, avstånd till bädden</label>
+        <div class="input-unit"><input type="number" name="gvror_avstand" step="0.1"><span>m</span></div>
+      </div>
+      <div class="field-group">
+        <label>Uppmätt grundvatten under markytan vid röret</label>
+        <div class="input-unit"><input type="number" name="gvror_niva"><span>cm</span></div>
+      </div>
+    </div>
+
     <!-- ── STYRSKÅP ── -->
     <div class="section-header">Styrskåp</div>
 
@@ -734,6 +897,28 @@
       <div class="radio-group row">
         <label><input type="radio" name="larmpaket" value="Ja"> Ja</label>
         <label><input type="radio" name="larmpaket" value="Nej"> Nej</label>
+      </div>
+    </div>
+
+    <!-- ── UTFÖRANDE ── -->
+    <div class="section-header">Utförande</div>
+
+    <div class="field-group">
+      <label>Anläggningen är utförd</label>
+      <div class="check-group">
+        <label><input type="checkbox" name="utf_enligt_beslut"> Helt enligt ansökan/anmälan och kommunens beslut</label>
+        <label><input type="checkbox" name="utf_enligt_tillverkare"> Helt enligt tillverkarens installationsanvisning</label>
+        <label><input type="checkbox" name="utf_placering"> Placerad enligt situationsplanen</label>
+        <label><input type="checkbox" name="utf_avviker"> Avviker på följande punkter (godkänt av handläggaren eller beskrivs nedan)</label>
+      </div>
+      <textarea name="utf_avvikelser" rows="3" placeholder="Beskriv avvikelserna" style="margin-top:0.5rem;"></textarea>
+    </div>
+
+    <div class="field-group">
+      <label>Fastighetsägaren</label>
+      <div class="check-group">
+        <label><input type="checkbox" name="agare_skotsel"> Har fått tillverkarens skötsel- och egenkontrollinstruktion</label>
+        <label><input type="checkbox" name="agare_tagit_del"> Har tagit del av detta intyg</label>
       </div>
     </div>
 
