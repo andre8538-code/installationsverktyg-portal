@@ -184,3 +184,9 @@ appversionen går ut. Den lägger till firmans uppgifter (adress, telefon,
 e-post, fakturaadress) och kontaktuppgifter per användare, gör att bara
 ägaren kan läsa organisationsnumret (för en enskild firma är det ett
 personnummer) och låter kollegor gå med i firman med enbart inbjudningskoden.
+
+## Adminvy (migration 007 och 008)
+
+- **007** lägger till `organizations.disabled` och funktionerna `admin_orgs`, `admin_set_org_disabled`, `admin_remove_user` och `my_org_disabled`. Bara konton med `is_global_admin` kommer åt dem.
+- **008** låser behörighetskolumnerna: appen får bara ändra namn, telefon och e-post i profilen samt inbjudningskod och firmauppgifter i firman.
+- Adminkontot är ett separat konto utan firma. Registrera det i appen, skapa ingen firma, och kör sedan SQL-raden längst ned i `SQL/007_admin.sql`.

@@ -139,6 +139,9 @@ async function loadSessionAndRoute() {
   if (error) console.error(error);
 
   if (!profile) {
+    // Profilen syns inte om firman är avstängd
+    const { data: disabled } = await sb.rpc("my_org_disabled");
+    if (disabled) { currentProfile = null; showView("disabled"); document.getElementById("topbarUser").classList.remove("hidden"); return; }
     showView("auth");
     switchAuthTab("org");
     document.getElementById("authError").classList.add("hidden");
@@ -148,6 +151,7 @@ async function loadSessionAndRoute() {
   }
 
   currentProfile = profile;
+  if (profile.is_global_admin && !profile.org_id) { await goToAdmin(); return; }
   if (navigator.onLine) syncPending();
   await goToDashboard();
 }
@@ -175,6 +179,8 @@ function wireStaticButtons() {
 
   document.getElementById("btnLogout").onclick = onLogout;
   document.getElementById("btnMyOrg").onclick = openOrgView;
+  document.getElementById("btnAdmin").onclick = goToAdmin;
+  document.getElementById("btnAdminAllCerts").onclick = goToDashboard;
   document.getElementById("btnOrgBack").onclick = goToDashboard;
   document.getElementById("btnCopyInvite").onclick = copyInvite;
   document.getElementById("btnShareInvite").onclick = shareInvite;
@@ -322,6 +328,14 @@ function showView(view) {
   document.getElementById("view-dashboard").classList.toggle("hidden", view !== "dashboard");
   document.getElementById("view-editor").classList.toggle("hidden", view !== "editor");
   document.getElementById("view-org").classList.toggle("hidden", view !== "org");
+  document.getElementById("view-admin").classList.toggle("hidden", view !== "admin");
+  document.getElementById("view-disabled").classList.toggle("hidden", view !== "disabled");
+  // Adminkontot har ingen egen firma
+  const isAdmin = !!(currentProfile && currentProfile.is_global_admin);
+  const noOrg = !!(currentProfile && !currentProfile.org_id);
+  document.getElementById("btnAdmin").classList.toggle("hidden", !isAdmin);
+  document.getElementById("btnMyOrg").classList.toggle("hidden", noOrg || view === "disabled");
+  document.getElementById("btnNewCertificate").classList.toggle("hidden", noOrg);
   document.getElementById("topbarUser").classList.toggle("hidden", view === "auth");
 }
 
@@ -555,6 +569,117 @@ async function regenerateInviteCode() {
   currentOrg.invite_code = data[0].invite_code;
   document.getElementById("orgInviteCode").textContent = currentOrg.invite_code;
 }
+
+// ==================================================================
+// ADMIN
+// ==================================================================
+
+let adminOrgs = [];
+
+function adminBars(elId, counts, labelFn) {
+  const rows = Object.entries(counts).sort((a, b) => b[1] - a[1]);
+  const max = Math.max(1, ...rows.map(r => r[1]));
+  document.getElementById(elId).innerHTML = rows.length ? rows.map(([k, n]) => `
+    <div class="admin-bar"><span class="lbl" title="${escapeHtml(labelFn ? labelFn(k) : k)}">${escapeHtml(labelFn ? labelFn(k) : k)}</span>
+      <span class="track"><span class="fill" style="display:block;width:${(100 * n / max).toFixed(1)}%"></span></span>
+      <span class="n">${n}</span></div>`).join("") : '<div class="empty-state">Inga intyg ännu.</div>';
+}
+
+async function goToAdmin() {
+  if (!currentProfile || !currentProfile.is_global_admin) return;
+  showView("admin");
+  document.getElementById("topbarUserName").textContent = currentProfile.full_name || "Admin";
+  if (!navigator.onLine) {
+    document.getElementById("adminOrgList").innerHTML = '<div class="empty-state">Adminvyn kräver internetanslutning.</div>';
+    return;
+  }
+  const [{ data: orgs, error }, { data: certs }, { data: users }] = await Promise.all([
+    sb.rpc("admin_orgs"),
+    sb.from("certificates").select("id, status, kommun, created_at, org_id, fabrikat:form_data->>anl_fabrikat"),
+    sb.from("profiles").select("id, org_id, full_name, role, created_at").not("org_id", "is", null).order("created_at"),
+  ]);
+  if (error) {
+    console.error(error);
+    document.getElementById("adminOrgList").innerHTML = `<div class="empty-state">Kunde inte läsa firmorna: ${escapeHtml(error.message)}</div>`;
+    return;
+  }
+  adminOrgs = orgs || [];
+  const list = certs || [];
+  const now = new Date(), ym = d => d.slice(0, 7);
+  const thisMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  const stats = [
+    [adminOrgs.length, "firmor"],
+    [(users || []).length, "användare"],
+    [list.length, "intyg totalt"],
+    [list.filter(c => (c.created_at || "").startsWith(thisMonth)).length, "intyg denna månad"],
+  ];
+  document.getElementById("adminStats").innerHTML = stats.map(([n, t]) => `<div class="admin-stat"><b>${n}</b><span>${t}</span></div>`).join("");
+
+  // Senaste 12 månaderna, även tomma
+  const months = {};
+  for (let i = 11; i >= 0; i--) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    months[`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`] = 0;
+  }
+  const byKommun = {}, byFab = {};
+  list.forEach(c => {
+    const m = ym(c.created_at || ""); if (m in months) months[m]++;
+    const k = (c.kommun || "").trim() || "Ej angiven"; byKommun[k] = (byKommun[k] || 0) + 1;
+    const f = c.fabrikat || "ej_angivet"; byFab[f] = (byFab[f] || 0) + 1;
+  });
+  // Månader i tidsordning, inte efter antal
+  const mEl = document.getElementById("adminByMonth"), mMax = Math.max(1, ...Object.values(months));
+  mEl.innerHTML = Object.entries(months).map(([k, n]) => `
+    <div class="admin-bar"><span class="lbl">${k}</span>
+      <span class="track"><span class="fill" style="display:block;width:${(100 * n / mMax).toFixed(1)}%"></span></span>
+      <span class="n">${n}</span></div>`).join("");
+  adminBars("adminByKommun", byKommun);
+  adminBars("adminByFabrikat", byFab, k => k === "ej_angivet" ? "Ej angivet" : (anlFabrikat(k)?.label || k));
+
+  const usersByOrg = {};
+  (users || []).forEach(u => (usersByOrg[u.org_id] ||= []).push(u));
+  document.getElementById("adminOrgList").innerHTML = adminOrgs.length ? adminOrgs.map(o => `
+    <div class="cert-card admin-org" style="cursor:default;" data-org="${o.id}">
+      <div class="row1">
+        <div class="title">${escapeHtml(o.name)}</div>
+        <span class="status-pill ${o.disabled ? "off" : "klar"}">${o.disabled ? "Avstängd" : "Aktiv"}</span>
+      </div>
+      <div class="meta">Org.nr ${escapeHtml(o.org_number || "–")} · ägare ${escapeHtml(o.owner_name || "–")} · ${o.users} användare · ${o.certs} intyg (${o.certs_klar} klara)
+        · senast ${escapeHtml((o.last_activity || "").slice(0, 10) || "–")} · sedan ${escapeHtml((o.created_at || "").slice(0, 10))}</div>
+      <div class="users">${(usersByOrg[o.id] || []).map(u => `
+        <div><span>${escapeHtml(u.full_name || "Namn saknas")} (${u.role === "owner" ? "ägare" : "medlem"})</span>
+          <button type="button" class="link-btn" data-remove-user="${u.id}" data-name="${escapeHtml(u.full_name || "")}">Ta bort</button></div>`).join("")}</div>
+      <div class="actions">
+        <button type="button" class="primary-btn small-btn" data-show-certs="${o.id}">Visa intyg</button>
+        <button type="button" class="btn-ghost btn-ghost-dark" data-toggle-org="${o.id}" data-disabled="${o.disabled}">${o.disabled ? "Aktivera firman" : "Stäng av firman"}</button>
+      </div>
+    </div>`).join("") : '<div class="empty-state">Inga firmor ännu.</div>';
+}
+
+document.addEventListener("click", async (e) => {
+  const t = e.target.closest("[data-show-certs],[data-toggle-org],[data-remove-user]");
+  if (!t || !document.getElementById("view-admin") || document.getElementById("view-admin").classList.contains("hidden")) return;
+  if (t.dataset.showCerts) {
+    await goToDashboard();
+    currentOrgFilter = t.dataset.showCerts;
+    document.getElementById("orgFilterSelect").value = currentOrgFilter;
+    await loadCertificates();
+  } else if (t.dataset.toggleOrg) {
+    const off = t.dataset.disabled !== "true";
+    const org = adminOrgs.find(o => o.id === t.dataset.toggleOrg);
+    if (!confirm(off
+      ? `Stänga av ${org?.name}? Firmans användare kommer inte åt något förrän firman aktiveras igen. Inget raderas.`
+      : `Aktivera ${org?.name} igen?`)) return;
+    const { error } = await sb.rpc("admin_set_org_disabled", { p_org_id: t.dataset.toggleOrg, p_disabled: off });
+    if (error) return alert("Kunde inte ändra: " + error.message);
+    await goToAdmin();
+  } else if (t.dataset.removeUser) {
+    if (!confirm(`Ta bort ${t.dataset.name || "användaren"} ur firman? Användarens intyg ligger kvar i firman. Kontot finns kvar men ser ingenting förrän det går med i en firma igen.`)) return;
+    const { error } = await sb.rpc("admin_remove_user", { p_user_id: t.dataset.removeUser });
+    if (error) return alert("Kunde inte ta bort: " + error.message);
+    await goToAdmin();
+  }
+});
 
 // ---------- Firmans och användarens uppgifter (fylls i nya intyg) ----------
 
