@@ -176,3 +176,11 @@ Appen fungerar utan uppkoppling ute i fält:
 - **App-ikoner för "Lägg till på hemskärmen"** — `manifest.json` saknar
   ikoner idag; lägg till 192px/512px PNG:er för en fullvärdig
   installationsupplevelse på mobil.
+
+## Migration 005 – firmauppgifter och skyddat organisationsnummer
+
+Kör `SQL/005_firmauppgifter_och_orgnr.sql` i Supabase **innan** den nya
+appversionen går ut. Den lägger till firmans uppgifter (adress, telefon,
+e-post, fakturaadress) och kontaktuppgifter per användare, gör att bara
+ägaren kan läsa organisationsnumret (för en enskild firma är det ett
+personnummer) och låter kollegor gå med i firman med enbart inbjudningskoden.
