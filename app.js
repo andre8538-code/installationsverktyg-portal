@@ -933,7 +933,38 @@ function updateGvBerakning() {
   else { out.textContent = bas + " Under 0,5 m – får aldrig förekomma enligt de flesta beslut."; out.classList.add("fel"); }
 }
 
+// ---------- Rimlighetskontroll av enheter ----------
+// cm-fält där ett litet värde nästan alltid är meter, och m-fält där ett stort värde nästan alltid är cm
+const ENHET_CM = ["t1_inlopp_markytan", "t2_inlopp_markytan", "t3_inlopp_markytan", "gvror_niva", "spridning_hojd",
+  "spridningslager_hojd", "markbadd_hojd", "dranering_hojd"];
+const ENHET_CM_SIGNERAD = ["gv_hogsta_niva", "infil_uk_niva", "spridning_mark"];
+const ENHET_M = { grundvatten_djup: 10, gvror_avstand: 30, badd_langd: 50, badd_bredd: 50, spridning_langd: 50 };
+
+function kollaEnhet(input) {
+  const n = input.name, v = _num(input.value);
+  if (v === null || v === 0) return;
+  const label = fieldGroupLabel(input.closest(".field-group")) || n;
+  const sätt = x => { input.value = String(Math.round(x * 100) / 100).replace(".", input.type === "number" ? "." : ","); input.dispatchEvent(new Event("input", { bubbles: true })); };
+  if (ENHET_CM.includes(n) && Math.abs(v) < 10) {
+    if (confirm(`${label}: ${input.value} cm är väldigt lite.\n\nMenar du ${input.value} m (= ${Math.round(v * 100)} cm)?\n\nOK = ändra till ${Math.round(v * 100)} cm`)) sätt(v * 100);
+  } else if (ENHET_CM_SIGNERAD.includes(n) && /[.,]/.test(input.value) && Math.abs(v) < 5) {
+    if (confirm(`${label}: ${input.value} cm?\n\nFältet är i cm. Menar du ${input.value} m (= ${Math.round(v * 100)} cm)?\n\nOK = ändra till ${Math.round(v * 100)} cm`)) sätt(v * 100);
+  } else if (ENHET_M[n] !== undefined && Math.abs(v) > ENHET_M[n]) {
+    if (confirm(`${label}: ${input.value} m är väldigt mycket.\n\nMenar du ${input.value} cm (= ${_fmt(v / 100, 2)} m)?\n\nOK = ändra till ${_fmt(v / 100, 2)} m`)) sätt(v / 100);
+  }
+}
+
 function wireBaddOchGv() {
+  const form = document.getElementById("certForm");
+  [...ENHET_CM, ...ENHET_CM_SIGNERAD, ...Object.keys(ENHET_M)].forEach(name => {
+    const inp = form.elements[name];
+    if (inp && inp.addEventListener) inp.addEventListener("change", () => kollaEnhet(inp));
+  });
+  // Förankringsbedömningen ändras när grundvatten eller tankdjup ändras
+  ["grundvatten_djup", "gv_hogsta_niva", "t1_inlopp_markytan", "t2_inlopp_markytan"].forEach(name => {
+    const inp = form.elements[name];
+    if (inp) inp.addEventListener("input", () => { renderKontroll(1); if (anl2Aktiv()) renderKontroll(2); });
+  });
   ["baddLangd", "baddBredd"].forEach(id => document.getElementById(id).addEventListener("input", updateBaddYta));
   ["infilUk", "gvHogsta", "plattaHojd", "modulHojd"].forEach(id => document.getElementById(id).addEventListener("input", updateGvBerakning));
   document.querySelectorAll('input[name="spridningssystem"]').forEach(r => r.addEventListener("change", updateGvBerakning));
@@ -1334,6 +1365,38 @@ function currentKontrollpunkter(n = 1) {
   return [...KONTROLL_GEMENSAM, ...egna, ...efter];
 }
 
+// ---------- Förankring: får inte vara "Ej aktuellt" när grundvattnet kan nå tanken ----------
+// Grundvattnets djup tas från högsta grundvattennivå (om ifylld), annars det uppmätta djupet.
+// Tankbotten = inloppets djup under mark (Tank n) + inloppets höjd över botten (ur katalogen).
+function forankringsBedomning(n = 1) {
+  const S = ANL_SLOT[n], el = _el();
+  const m = anlModell(el[S.fab].value, el[S.mod].value);
+  const hogsta = _num(el.gv_hogsta_niva && el.gv_hogsta_niva.value);
+  const uppmatt = _num(el.grundvatten_djup.value);
+  const gvDjup = hogsta !== null ? -hogsta : (uppmatt !== null ? uppmatt * 100 : null); // cm under mark
+  if (gvDjup === null) return null;
+  const inlopp = _num((el[`t${n}_inlopp_markytan`] || {}).value);
+  const kalla = hogsta !== null ? "högsta grundvattennivå" : "uppmätt grundvatten";
+  if (inlopp !== null && m && m.inlopp_mm) {
+    const botten = inlopp + m.inlopp_mm / 10;
+    const over = Math.round((botten - gvDjup) * 10); // mm grundvatten över tankbotten
+    const krav = over > (m.sjalv_mm || 0);
+    const overGrans = !!m.gv_max_mm && over > m.gv_max_mm;
+    let text = over > 0
+      ? `Grundvattnet (${kalla}) kan stå ca ${over} mm över tankbotten.`
+      : `Grundvattnet (${kalla}) ligger under tankbotten.`;
+    if (krav) text += " Förankring krävs.";
+    else if (over > 0 && m.sjalv_mm) text += ` Tanken är självförankrande upp till ${m.sjalv_mm} mm.`;
+    if (overGrans) text += ` Det är över tillverkarens gräns på ${m.gv_max_mm} mm – dränera eller kontakta tillverkaren och handläggaren.`;
+    return { krav, overGrans, text };
+  }
+  // Tankens djup okänt: räkna försiktigt med att grundvatten inom 2 m kan nå tanken
+  const krav = gvDjup < 200;
+  return { krav, overGrans: false, text: krav
+    ? `Grundvattnet (${kalla}) ligger ${_fmt(gvDjup / 100, 2)} m under mark och kan nå tanken – förankring krävs. Fyll i "Inlopp från markytan" för Tank ${n} för en exakt bedömning.`
+    : "" };
+}
+
 function getKontrollState(n = 1) {
   try { return JSON.parse(_el()[ANL_SLOT[n].kontroll].value || "{}"); }
   catch { return {}; }
@@ -1361,13 +1424,23 @@ function renderKontroll(n = 1) {
     return;
   }
   const st = getKontrollState(n);
+  const fb = forankringsBedomning(n);
   box.innerHTML = "";
   list.forEach(k => {
     const row = document.createElement("div");
     row.className = "kontroll-row";
+    const lasForankring = /forankring/.test(k.id) && fb && fb.krav;
+    if (lasForankring && st[k.id] === "na") { delete st[k.id]; _el()[S.kontroll].value = JSON.stringify(st); }
     row.innerHTML = `<label class="kontroll-ok"><input type="checkbox" ${st[k.id] === "ok" ? "checked" : ""}> <span>${escapeHtml(k.text)}</span></label>` +
       (k.cond ? `<label class="kontroll-na"><input type="checkbox" ${st[k.id] === "na" ? "checked" : ""}> Ej aktuellt</label>` : "");
     const [ok, na] = row.querySelectorAll("input");
+    if (/forankring/.test(k.id) && fb && fb.text) {
+      const note = document.createElement("p");
+      note.className = "kontroll-note" + (fb.overGrans ? " fel" : fb.krav ? " varning" : "");
+      note.textContent = fb.text;
+      row.appendChild(note);
+    }
+    if (lasForankring && na) { na.checked = false; na.disabled = true; na.parentElement.title = "Grundvattnet kan nå tanken"; }
     ok.onchange = () => { if (ok.checked && na) na.checked = false; setKontrollState(k.id, ok.checked ? "ok" : (na && na.checked ? "na" : ""), n); };
     if (na) na.onchange = () => { if (na.checked) ok.checked = false; setKontrollState(k.id, na.checked ? "na" : (ok.checked ? "ok" : ""), n); };
     box.appendChild(row);
@@ -1697,7 +1770,8 @@ function findMissing() {
       missingGroups.push(document.getElementById(S.list).closest(".field-group"));
     } else {
       const state = getKontrollState(n);
-      const ej = kontroll.filter(k => !(state[k.id] === "ok" || (k.cond && state[k.id] === "na")));
+      const fb = forankringsBedomning(n);
+      const ej = kontroll.filter(k => !(state[k.id] === "ok" || (k.cond && state[k.id] === "na" && !(/forankring/.test(k.id) && fb && fb.krav))));
       if (ej.length) {
         problems.push(`${ej.length} kontrollpunkt${ej.length > 1 ? "er" : ""} enligt installationsanvisningen är inte avbockade` + namn);
         missingGroups.push(document.getElementById(S.list).closest(".field-group"));

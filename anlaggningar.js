@@ -65,7 +65,7 @@ const ANL_FABRIKAT = [
     key: "conclean", label: "Conclean", typer: ["mrv"],
     modeller: [
       ...[["1", "1,9–2,3", 1415, 1405], ["2", "2,3–2,5", 1585, 1575], ["3", "2,5–2,8", 1855, 1845]].map(([hh, schakt, inl, utl]) => ({
-        key: `conclean_basic_${hh}`, label: `Conclean Basic, ${hh} hushåll`, hushall: +hh,
+        key: `conclean_basic_${hh}`, label: `Conclean Basic, ${hh} hushåll`, hushall: +hh, inlopp_mm: inl,
         kalla: "Conclean, Installationsmanual för entreprenörer – Conclean Basic (2024-10-14)",
         fakta: `Schaktdjup ${schakt} m · inlopp ${inl} mm och utlopp ${utl} mm över tankbotten · manlucka Ø 600 mm`,
         kontroll: [
@@ -111,7 +111,7 @@ const ANL_FABRIKAT = [
     key: "baga", label: "Kingspan BAGA", typer: ["mrv", "sla"],
     modeller: [
       {
-        key: "baga_bioficient_1", typ: "mrv", label: "BAGA BioFicient 1", hushall: 1,
+        key: "baga_bioficient_1", typ: "mrv", label: "BAGA BioFicient 1", hushall: 1, inlopp_mm: 1480, gv_max_mm: 1330, sjalv_mm: 845,
         kalla: "Kingspan BAGA, Installationsanvisning BAGA BioFicient 1 (utg. 03, 2026-01-09)",
         fakta: "Marknivå–underkant inlopp 1 000 mm · totalhöjd 2 480 mm · självförankrande upp till 845 mm · max grundvatten 1 330 mm över botten",
         kontroll: [
@@ -304,7 +304,7 @@ const ANL_FABRIKAT = [
         ],
       })),
       {
-        key: "fann_st3000", typ: "sluten", label: "FANN sluten tank ST 3000L",
+        key: "fann_st3000", typ: "sluten", label: "FANN sluten tank ST 3000L", inlopp_mm: 920, gv_max_mm: 920,
         kalla: "FANN, Monteringsanvisning Sluten tank ST 3000L (2026-02-09)",
         fakta: "3,6 × 1,2 × 1,08 m · NC 3 m³ (ca 3,5 m³ med inlopp på ovansidan) · inlopp 0,92 m över tankbotten · minsta schakt ca 4,2 × 1,7 × 1,6 m",
         kontroll: [
@@ -356,7 +356,7 @@ const ANL_FABRIKAT = [
         ],
       },
       {
-        key: "uponor_sluten_3", typ: "sluten", label: "Uponor sluten tank 3 m3",
+        key: "uponor_sluten_3", typ: "sluten", label: "Uponor sluten tank 3 m3", gv_max_mm: 1000,
         kalla: "Uponor, Installationsanvisning sluten tank 3 m³ (06/2021)",
         fakta: "2400 × 1630 × 1175 mm · max 1 m återfyllning över hjässan · högsta grundvatten 1 m över tankbotten",
         kontroll: [
@@ -372,7 +372,7 @@ const ANL_FABRIKAT = [
         ],
       },
       {
-        key: "uponor_sluten_53", typ: "sluten", label: "Uponor sluten tank 5,3 m3",
+        key: "uponor_sluten_53", typ: "sluten", label: "Uponor sluten tank 5,3 m3", gv_max_mm: 500,
         kalla: "Uponor, Installationsanvisning sluten tank 5,3 m³ (06/2021)",
         fakta: "Ø 2400 mm, höjd 1565 mm · max 0,75 m över tankens överdel · högsta grundvatten 0,5 m över tankbotten",
         kontroll: [
@@ -413,7 +413,7 @@ const ANL_FABRIKAT = [
     key: "cipax", label: "Cipax", typer: ["sluten"],
     modeller: [
       {
-        key: "cipax_sluten_6000", typ: "sluten", label: "Cipax sluten tank 6000 L (art 23060)",
+        key: "cipax_sluten_6000", typ: "sluten", label: "Cipax sluten tank 6000 L (art 23060)", inlopp_mm: 1055, gv_max_mm: 950,
         kalla: "Cipax, Installation och användarhandbok Sluten tank 6000L (utgåva 1)",
         fakta: "6000 L · inlopp 1055 mm över tankbotten · grundvatten högst 950 mm över tankbotten · installationsdjup högst 1950 mm · lyftkraft tom tank 60 000 N",
         kontroll: [
