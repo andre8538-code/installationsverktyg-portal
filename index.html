@@ -585,7 +585,30 @@
 
     <div class="field-group">
       <label>Typ av mark <span class="req">*</span></label>
-      <input type="text" name="typ_mark" placeholder="ex. lera">
+      <select name="typ_mark" id="typMarkSel">
+        <option value="">Välj jordart…</option>
+        <option>Grus</option>
+        <option>Sandigt grus</option>
+        <option>Grusig sand</option>
+        <option>Sand</option>
+        <option>Mosand</option>
+        <option>Mo (finmo)</option>
+        <option>Silt (mjäla)</option>
+        <option>Lera</option>
+        <option>Siltig lera</option>
+        <option>Grusig morän</option>
+        <option>Sandig morän</option>
+        <option>Moig morän</option>
+        <option>Siltig morän</option>
+        <option>Lerig morän</option>
+        <option>Torv / organisk jord</option>
+        <option>Fyllnadsmassor</option>
+        <option>Tunt jordlager över berg</option>
+        <option value="" data-annat="1">Annat – skriv själv</option>
+      </select>
+    </div>
+    <div class="field-group no-print hidden" id="typMarkAnnatWrap">
+      <input type="text" id="typMarkAnnat" placeholder="Beskriv jordarten, t.ex. siltig sand över lera">
     </div>
 
     <div class="field-group">
