@@ -91,15 +91,15 @@ def note(title, text, y):
 
 # ---------- Sida 1 ----------
 y = header(True)
-y = para("Portalen ersätter pappersintyget efter en avloppsinstallation. Ni dokumenterar anläggningen direkt i fält på "
-         "telefonen, med foton, GPS och signatur, och skickar ett färdigt utförandeintyg som PDF till kommunen. "
+y = para("Portalen ersätter pappersintyget efter en avloppsinstallation. Ni dokumenterar anläggningen på telefon eller "
+         "dator, med foton, GPS och signatur, och skickar ett färdigt utförandeintyg som PDF till kommunen. "
          "Varje firma har ett gemensamt konto för upp till 6 användare.", y)
 y -= 8
 c.setFont("Fira-SemiBold", 9.5); c.setFillColorRGB(*NAVY2); c.drawString(M, y - 10, "INSTALLATIONSVERKTYG.NETLIFY.APP")
 y -= 30
 
 y = bar("Konto och firma – en gång", y)
-y = step(1, "Gå till <b>installationsverktyg.netlify.app</b> i telefonens webbläsare och tryck <b>Skapa konto</b> med din e-postadress. "
+y = step(1, "Gå till <b>installationsverktyg.netlify.app</b> i webbläsaren på telefonen eller datorn och tryck <b>Skapa konto</b> med din e-postadress. "
             "Bekräfta adressen via länken i mejlet.", y)
 y = step(2, "Första i firman? Välj <b>Skapa ny firma</b> och ange firmanamn, organisationsnummer och ditt namn. "
             "Har en kollega redan skapat firman? Välj <b>Gå med i firma</b> och ange inbjudningskoden och ditt namn.", y)
@@ -114,7 +114,7 @@ y = step(1, "Tryck <b>+ Nytt intyg</b>. <b>Börja med att ladda upp kommunens ti
 y = step(2, "Under <b>Anläggning</b>: välj toalettlösning och sedan typ, fabrikat och modell. Kontrollpunkterna ur "
             "tillverkarens installationsanvisning visas – bocka av dem, eller markera <b>Ej aktuellt</b> där det går. "
             "Sluten tank för WC och egen anläggning för BDT, eller två hus? Tryck <b>+ Lägg till delanläggning 2</b>.", y)
-y = step(3, "Tryck <b>Hämta position nu</b> vid anläggningen. Godkänn platsbehörighet när telefonen frågar.", y)
+y = step(3, "Tryck <b>Hämta position nu</b> vid anläggningen. Godkänn platsbehörighet när enheten frågar.", y)
 y = step(4, "Fyll i mark, tankar och bädd. Bäddens <b>längd och bredd</b> ger ytan. Välj <b>spridningssystem</b> och fyll i "
             "nivåerna, så räknas avståndet till högsta grundvattennivå ut. Fyll i <b>Inlopp från markytan</b> för tanken.", y)
 y = step(5, "Ta foton på varje moment <b>under arbetets gång</b>, inte i efterhand när allt är övertäckt.", y)
@@ -135,8 +135,12 @@ c.showPage()
 y = header(False)
 
 y = bar("Bra att veta", y)
+y = note("Telefon eller dator – eller båda",
+         "Du loggar in med samma konto överallt och ser samma intyg. Ett bra sätt: fota och fyll i på plats med telefonen, "
+         "gör klart och skicka från datorn. På datorn väljer du foton från disken i stället för att ta dem direkt. "
+         "<b>Synka innan du byter enhet</b>, så finns allt på den andra.", y)
 y = note("Funkar utan täckning",
-         "Saknas nät sparas intyg och foton i telefonen och synkas automatiskt när täckningen är tillbaka. Prickarna i "
+         "Saknas nät sparas intyg och foton i enheten och synkas automatiskt när täckningen är tillbaka. Prickarna i "
          "verktygsfältet visar nätstatus och hur mycket som väntar. Du kan också trycka <b>Synka nu</b>. "
          "<b>Logga inte ut och rensa inte webbläsaren innan allt är synkat</b> – appen varnar om du försöker logga ut för tidigt.", y)
 y = note("Appen säger ifrån",
@@ -147,11 +151,11 @@ y = note("Känner appen inte igen beslutet?",
          "Fyll i numren och villkoren för hand och bocka i rutan om att villkoren är lästa. Skicka gärna beslutet till "
          "info@avloppinorr.se, så lägger vi till kommunen.", y)
 y = note("Uppdateringar",
-         "Appen hämtar alltid den senaste versionen när telefonen har nät. Ser något gammalt ut: ladda om sidan.", y)
+         "Appen hämtar alltid den senaste versionen när enheten har nät. Ser något gammalt ut: ladda om sidan.", y)
 y = note("Glömt lösenordet?",
          "Tryck <b>Glömt lösenordet?</b> under inloggningen och följ länken i mejlet. Mejlet kan hamna i skräpposten.", y)
 y = note("Om behörigheter",
-         "Telefonen frågar om lov första gången du använder GPS eller tar en bild. Tryck <b>TILLÅT</b>, annars går de "
+         "Telefonen eller datorn frågar om lov första gången du använder GPS eller tar en bild. Tryck <b>TILLÅT</b>, annars går de "
          "funktionerna inte att använda.", y)
 y = note("Er data är privat",
          "Varje firma ser bara sina egna intyg och foton. Hur uppgifterna behandlas står i integritetspolicyn, som du "
