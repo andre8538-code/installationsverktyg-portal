@@ -450,7 +450,36 @@
       </div>
     </div>
 
+    <div class="field-group">
+      <label>Toalettlösning <span class="req">*</span></label>
+      <select name="toalett" id="toalett" required>
+        <option value="">Välj…</option>
+        <option>Vattentoalett (WC)</option>
+        <option>Torrtoalett</option>
+        <option>Förbränningstoalett</option>
+        <option>Annan toalettlösning</option>
+      </select>
+    </div>
+    <p class="hint hidden" id="toalettInfo">Ingen WC-anläggning: toalettavfallet tas om hand separat. Anläggningen nedan tar bara emot BDT-vatten.</p>
+
+    <div class="anl-block" id="anl1Block">
+    <div class="sub-header hidden" id="anl1Rubrik">Delanläggning 1</div>
     <input type="hidden" name="typ_anlaggning">
+    <div class="grid-2">
+      <div class="field-group">
+        <label>Byggnad</label>
+        <input type="text" name="anl1_byggnad" placeholder="t.ex. Huvudbyggnad">
+      </div>
+      <div class="field-group">
+        <label>Avloppsvatten <span class="req">*</span></label>
+        <select name="anl1_vatten" required>
+          <option value="">Välj…</option>
+          <option>WC och BDT</option>
+          <option>WC</option>
+          <option>BDT</option>
+        </select>
+      </div>
+    </div>
     <div class="field-group">
       <label>Typ av anläggning <span class="req">*</span></label>
       <select name="anl_typ" id="anlTyp"></select>
@@ -480,6 +509,60 @@
       <label>Kontrollpunkter enligt installationsanvisningen <span class="req">*</span></label>
       <p class="hint" id="kontrollKalla" style="font-style:normal;"></p>
       <div class="kontroll-list" id="kontrollList"></div>
+    </div>
+    </div>
+
+    <!-- ── DELANLÄGGNING 2 (t.ex. BDT efter sluten tank, eller gäststuga) ── -->
+    <input type="hidden" name="anl2_aktiv">
+    <button type="button" class="btn-ghost no-print" id="btnAnl2Add">+ Lägg till delanläggning 2</button>
+    <div class="anl-block hidden" id="anl2Block">
+      <div class="sub-header">Delanläggning 2</div>
+      <input type="hidden" name="anl2_sammanf">
+      <div class="grid-2">
+        <div class="field-group">
+          <label>Byggnad</label>
+          <input type="text" name="anl2_byggnad" placeholder="t.ex. Gäststuga">
+        </div>
+        <div class="field-group">
+          <label>Avloppsvatten <span class="req">*</span></label>
+          <select name="anl2_vatten">
+            <option value="">Välj…</option>
+            <option>WC och BDT</option>
+            <option>WC</option>
+            <option>BDT</option>
+          </select>
+        </div>
+      </div>
+      <div class="field-group">
+        <label>Typ av anläggning <span class="req">*</span></label>
+        <select name="anl2_typ" id="anl2Typ"></select>
+      </div>
+      <div class="grid-2">
+        <div class="field-group">
+          <label>Fabrikat <span class="req">*</span></label>
+          <select name="anl2_fabrikat" id="anl2Fabrikat"></select>
+        </div>
+        <div class="field-group">
+          <label>Modell <span class="req">*</span></label>
+          <select name="anl2_modell" id="anl2Modell"></select>
+        </div>
+      </div>
+      <div class="field-group hidden" id="anlAnnatWrap2">
+        <label>Ange fabrikat och modell <span class="req">*</span></label>
+        <input type="text" name="anl2_annat" placeholder="t.ex. Cipax CPX 6000L">
+      </div>
+      <p class="hint" id="anlFakta2"></p>
+      <div class="field-group">
+        <label>Efterföljande rening <span class="req">*</span></label>
+        <select name="anl2_efter" id="anl2Efter"></select>
+      </div>
+      <input type="hidden" name="kontroll2_json">
+      <div class="field-group">
+        <label>Kontrollpunkter enligt installationsanvisningen <span class="req">*</span></label>
+        <p class="hint" id="kontrollKalla2" style="font-style:normal;"></p>
+        <div class="kontroll-list" id="kontrollList2"></div>
+      </div>
+      <button type="button" class="btn-ghost no-print" id="btnAnl2Remove">Ta bort delanläggning 2</button>
     </div>
 
     <div class="field-group">

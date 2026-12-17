@@ -1197,28 +1197,58 @@ function fillSelect(sel, items, placeholder, value) {
   sel.value = items.some(i => i.key === value) ? value : "";
 }
 
-function refreshAnlSelects(keepModell) {
-  const el = document.getElementById("certForm").elements;
-  const typ = el.anl_typ.value;
-  const fabs = ANL_FABRIKAT.filter(f => !typ || f.typer.includes(typ));
-  fillSelect(el.anl_fabrikat, fabs, "Välj fabrikat…", el.anl_fabrikat.value);
-  const mods = anlModellerFor(el.anl_fabrikat.value, typ);
-  fillSelect(el.anl_modell, mods, el.anl_fabrikat.value ? "Välj modell…" : "Välj fabrikat först", keepModell || el.anl_modell.value);
-  if (mods.length === 1 && !el.anl_modell.value) el.anl_modell.value = mods[0].key;
-  onAnlModellChanged();
+// Delanläggning 1 använder de ursprungliga fältnamnen, så att gamla intyg fungerar som förut
+const ANL_SLOT = {
+  1: { typ: "anl_typ", fab: "anl_fabrikat", mod: "anl_modell", efter: "anl_efter", annat: "typ_anlaggning_annat",
+       sammanf: "typ_anlaggning", kontroll: "kontroll_json", vatten: "anl1_vatten",
+       list: "kontrollList", kalla: "kontrollKalla", fakta: "anlFakta", annatWrap: "anlAnnatWrap" },
+  2: { typ: "anl2_typ", fab: "anl2_fabrikat", mod: "anl2_modell", efter: "anl2_efter", annat: "anl2_annat",
+       sammanf: "anl2_sammanf", kontroll: "kontroll2_json", vatten: "anl2_vatten",
+       list: "kontrollList2", kalla: "kontrollKalla2", fakta: "anlFakta2", annatWrap: "anlAnnatWrap2" },
+};
+const _el = () => document.getElementById("certForm").elements;
+const anl2Aktiv = () => _el().anl2_aktiv.value === "1";
+
+function efterAlternativ(n) {
+  const typ = _el()[ANL_SLOT[n].typ].value;
+  const list = typ === "sluten" ? [EFTER_INGEN] : [...ANL_EFTERSTEG];
+  if (n === 2 && typ !== "sluten") list.unshift(EFTER_GEMENSAM);
+  return list;
 }
 
-function onAnlModellChanged() {
-  const el = document.getElementById("certForm").elements;
-  const m = anlModell(el.anl_fabrikat.value, el.anl_modell.value);
-  const annat = el.anl_fabrikat.value === "annat";
-  document.getElementById("anlAnnatWrap").classList.toggle("hidden", !annat);
-  document.getElementById("anlFakta").textContent = m && m.fakta ? m.fakta : "";
-  const fab = anlFabrikat(el.anl_fabrikat.value);
-  // Läsbar sammanfattning sparas också i det gamla fältet, för listor och äldre vyer
-  el.typ_anlaggning.value = annat ? (el.typ_anlaggning_annat.value.trim() || "Annat")
+function fillEfter(n, value) {
+  const sel = _el()[ANL_SLOT[n].efter];
+  const list = efterAlternativ(n);
+  const v = value ?? sel.value;
+  sel.innerHTML = '<option value="">Välj…</option>' + list.map(e => `<option>${escapeHtml(e)}</option>`).join("");
+  sel.value = list.includes(v) ? v : (list.length === 1 ? list[0] : "");
+}
+
+function refreshAnlSelects(keepModell, n = 1) {
+  const S = ANL_SLOT[n], el = _el();
+  const typ = el[S.typ].value;
+  const fabs = ANL_FABRIKAT.filter(f => !typ || f.typer.includes(typ));
+  fillSelect(el[S.fab], fabs, "Välj fabrikat…", el[S.fab].value);
+  const mods = anlModellerFor(el[S.fab].value, typ);
+  fillSelect(el[S.mod], mods, el[S.fab].value ? "Välj modell…" : "Välj fabrikat först", keepModell || el[S.mod].value);
+  if (mods.length === 1 && !el[S.mod].value) el[S.mod].value = mods[0].key;
+  fillEfter(n);
+  onAnlModellChanged(n);
+}
+
+function onAnlModellChanged(n = 1) {
+  if (typeof n !== "number") n = 1;
+  const S = ANL_SLOT[n], el = _el();
+  const m = anlModell(el[S.fab].value, el[S.mod].value);
+  const annat = el[S.fab].value === "annat";
+  document.getElementById(S.annatWrap).classList.toggle("hidden", !annat);
+  document.getElementById(S.fakta).textContent = m && m.fakta ? m.fakta : "";
+  const fab = anlFabrikat(el[S.fab].value);
+  const typLabel = el[S.typ].value === "sluten" ? "Sluten tank" : "";
+  // Läsbar sammanfattning sparas också i ett eget fält, för listor och äldre vyer
+  el[S.sammanf].value = annat ? ((typLabel ? typLabel + ", " : "") + (el[S.annat].value.trim() || "Annat"))
     : (m ? (m.label.startsWith(fab.label) || m.label.includes("BAGA") ? m.label : `${fab.label} ${m.label}`) : "");
-  renderKontroll();
+  renderKontroll(n);
 }
 
 function restoreAnlaggning(form, data) {
@@ -1229,54 +1259,108 @@ function restoreAnlaggning(form, data) {
     const g = ANL_GAMLA_TYPER[data.typ_anlaggning];
     typ = g.typ; fab = g.fabrikat; mod = g.modell; efter = efter || g.efter || "";
   }
-  fillSelect(el.anl_typ, ANL_TYPER, "Välj typ…", typ);
-  el.anl_efter.innerHTML = '<option value="">Välj…</option>' + ANL_EFTERSTEG.map(e => `<option>${escapeHtml(e)}</option>`).join("");
-  el.anl_efter.value = efter;
-  el.anl_fabrikat.innerHTML = `<option value="${fab}"></option>`; el.anl_fabrikat.value = fab;
-  refreshAnlSelects(mod);
+  const sätt = (n, t, f, m, e) => {
+    const S = ANL_SLOT[n];
+    fillSelect(el[S.typ], ANL_TYPER, "Välj typ…", t);
+    el[S.fab].innerHTML = `<option value="${f}"></option>`; el[S.fab].value = f;
+    fillEfter(n, e);
+    refreshAnlSelects(m, n);
+  };
+  sätt(1, typ, fab, mod, efter);
+  sätt(2, data.anl2_typ || "", data.anl2_fabrikat || "", data.anl2_modell || "", data.anl2_efter || "");
+  visaAnl2(data.anl2_aktiv === "1");
+  // Intyg från före delanläggningarna förutsatte WC och BDT till samma anläggning
+  if ((data.anl_typ || data.typ_anlaggning) && !data.toalett) {
+    el.toalett.value = "Vattentoalett (WC)";
+    if (!el.anl1_vatten.value) el.anl1_vatten.value = "WC och BDT";
+  }
+  updateToalett();
+}
+
+function visaAnl2(on) {
+  const el = _el();
+  el.anl2_aktiv.value = on ? "1" : "";
+  document.getElementById("anl2Block").classList.toggle("hidden", !on);
+  document.getElementById("btnAnl2Add").classList.toggle("hidden", on);
+  document.getElementById("anl1Rubrik").classList.toggle("hidden", !on);
+  el.anl2_vatten.required = on;
+}
+
+// Torrtoalett/förbränning: ingen WC-anläggning, bara BDT
+function updateToalett() {
+  const el = _el();
+  const ingenWc = !!el.toalett.value && !el.toalett.value.startsWith("Vattentoalett");
+  document.getElementById("toalettInfo").classList.toggle("hidden", !ingenWc);
+  if (ingenWc && !el.anl1_vatten.value) el.anl1_vatten.value = "BDT";
 }
 
 function wireAnlaggning() {
-  const el = document.getElementById("certForm").elements;
-  el.anl_typ.addEventListener("change", () => refreshAnlSelects());
-  el.anl_fabrikat.addEventListener("change", () => { el.anl_modell.value = ""; refreshAnlSelects(); });
-  el.anl_modell.addEventListener("change", onAnlModellChanged);
-  el.anl_efter.addEventListener("change", renderKontroll);
-  el.typ_anlaggning_annat.addEventListener("input", onAnlModellChanged);
+  const el = _el();
+  [1, 2].forEach(n => {
+    const S = ANL_SLOT[n];
+    el[S.typ].addEventListener("change", () => refreshAnlSelects(undefined, n));
+    el[S.fab].addEventListener("change", () => { el[S.mod].value = ""; refreshAnlSelects(undefined, n); });
+    el[S.mod].addEventListener("change", () => onAnlModellChanged(n));
+    el[S.efter].addEventListener("change", () => renderKontroll(n));
+    el[S.annat].addEventListener("input", () => onAnlModellChanged(n));
+    el[S.vatten].addEventListener("change", () => renderKontroll(n));
+  });
+  el.toalett.addEventListener("change", () => { updateToalett(); renderKontroll(1); renderKontroll(2); });
+  document.getElementById("btnAnl2Add").onclick = () => {
+    visaAnl2(true);
+    if (!el.anl2_typ.options.length) { fillSelect(el.anl2_typ, ANL_TYPER, "Välj typ…", ""); refreshAnlSelects(undefined, 2); }
+    resetGeneratedPdf();
+  };
+  document.getElementById("btnAnl2Remove").onclick = () => {
+    if (!confirm("Ta bort delanläggning 2 och dess kontrollpunkter?")) return;
+    ["anl2_typ", "anl2_fabrikat", "anl2_modell", "anl2_efter", "anl2_annat", "anl2_byggnad", "anl2_vatten", "anl2_sammanf", "kontroll2_json"]
+      .forEach(k => { if (el[k]) el[k].value = ""; });
+    refreshAnlSelects(undefined, 2);
+    visaAnl2(false);
+    resetGeneratedPdf();
+  };
 }
 
-function currentKontrollpunkter() {
-  const el = document.getElementById("certForm").elements;
-  const m = anlModell(el.anl_fabrikat.value, el.anl_modell.value);
+function currentKontrollpunkter(n = 1) {
+  const S = ANL_SLOT[n], el = _el();
+  if (n === 2 && !anl2Aktiv()) return [];
+  const typ = el[S.typ].value;
+  const m = anlModell(el[S.fab].value, el[S.mod].value);
   if (!m) return [];
-  const efter = el.anl_efter.value && el.anl_efter.value !== "Utsläpp direkt till dike" ? KONTROLL_EFTERSTEG : [];
-  return [...KONTROLL_GEMENSAM, ...m.kontroll, ...efter];
+  const efterVal = el[S.efter].value;
+  const efter = efterVal && ![EFTER_INGEN, EFTER_GEMENSAM, "Utsläpp direkt till dike"].includes(efterVal) ? KONTROLL_EFTERSTEG : [];
+  // Sluten tank: allmänna punkter om modellen inte har egna för sluten tank
+  const egna = typ === "sluten" && m.typ !== "sluten" ? KONTROLL_SLUTEN : m.kontroll;
+  return [...KONTROLL_GEMENSAM, ...egna, ...efter];
 }
 
-function getKontrollState() {
-  try { return JSON.parse(document.getElementById("certForm").elements.kontroll_json.value || "{}"); }
+function getKontrollState(n = 1) {
+  try { return JSON.parse(_el()[ANL_SLOT[n].kontroll].value || "{}"); }
   catch { return {}; }
 }
 
-function setKontrollState(id, val) {
-  const el = document.getElementById("certForm").elements;
-  const st = getKontrollState();
+function setKontrollState(id, val, n = 1) {
+  const el = _el();
+  const st = getKontrollState(n);
   if (val) st[id] = val; else delete st[id];
-  el.kontroll_json.value = JSON.stringify(st);
+  el[ANL_SLOT[n].kontroll].value = JSON.stringify(st);
   resetGeneratedPdf();
 }
 
-function renderKontroll() {
-  const el = document.getElementById("certForm").elements;
-  const box = document.getElementById("kontrollList");
-  const m = anlModell(el.anl_fabrikat.value, el.anl_modell.value);
-  document.getElementById("kontrollKalla").textContent = m ? `Källa: ${m.kalla}` : "";
-  const list = currentKontrollpunkter();
+function renderKontroll(n = 1) {
+  if (typeof n !== "number") n = 1;
+  const S = ANL_SLOT[n], el = _el();
+  const box = document.getElementById(S.list);
+  const m = anlModell(el[S.fab].value, el[S.mod].value);
+  const slutenAllman = el[S.typ].value === "sluten" && m && m.typ !== "sluten";
+  document.getElementById(S.kalla).textContent = m
+    ? `Källa: ${slutenAllman ? "Allmänna kontrollpunkter för sluten tank – följ även tillverkarens anvisning" : m.kalla}` : "";
+  const list = currentKontrollpunkter(n);
   if (!list.length) {
     box.innerHTML = '<p class="hint">Välj typ, fabrikat och modell så visas kontrollpunkterna här.</p>';
     return;
   }
-  const st = getKontrollState();
+  const st = getKontrollState(n);
   box.innerHTML = "";
   list.forEach(k => {
     const row = document.createElement("div");
@@ -1284,8 +1368,8 @@ function renderKontroll() {
     row.innerHTML = `<label class="kontroll-ok"><input type="checkbox" ${st[k.id] === "ok" ? "checked" : ""}> <span>${escapeHtml(k.text)}</span></label>` +
       (k.cond ? `<label class="kontroll-na"><input type="checkbox" ${st[k.id] === "na" ? "checked" : ""}> Ej aktuellt</label>` : "");
     const [ok, na] = row.querySelectorAll("input");
-    ok.onchange = () => { if (ok.checked && na) na.checked = false; setKontrollState(k.id, ok.checked ? "ok" : (na && na.checked ? "na" : "")); };
-    if (na) na.onchange = () => { if (na.checked) ok.checked = false; setKontrollState(k.id, na.checked ? "na" : (ok.checked ? "ok" : "")); };
+    ok.onchange = () => { if (ok.checked && na) na.checked = false; setKontrollState(k.id, ok.checked ? "ok" : (na && na.checked ? "na" : ""), n); };
+    if (na) na.onchange = () => { if (na.checked) ok.checked = false; setKontrollState(k.id, na.checked ? "na" : (ok.checked ? "ok" : ""), n); };
     box.appendChild(row);
   });
 }
@@ -1394,6 +1478,24 @@ async function handleBeslutUpload(input) {
   else if (nyttBeslut) {
     ["adress2_linje1", "adress2_linje2", "adress2_postnr", "adress2_stad"].forEach(n => { if (el[n]) el[n].value = ""; });
   }
+  // Sluten tank och/eller separat BDT: förbered delanläggningarna om inget är valt än
+  const fs = parsed.forslag || {};
+  const forslagNotes = [];
+  if (fs.slutenTank && !el.anl_typ.value) {
+    fillSelect(el.anl_typ, ANL_TYPER, "Välj typ…", "sluten");
+    refreshAnlSelects(undefined, 1);
+    if (!el.anl1_vatten.value) el.anl1_vatten.value = "WC";
+    if (!el.toalett.value) el.toalett.value = "Vattentoalett (WC)";
+    if (fs.bdt && !anl2Aktiv()) {
+      visaAnl2(true);
+      fillSelect(el.anl2_typ, ANL_TYPER, "Välj typ…", "sla");
+      refreshAnlSelects(undefined, 2);
+      el.anl2_vatten.value = "BDT";
+    }
+    forslagNotes.push(fs.bdt
+      ? "Beslutet gäller sluten tank för WC och en anläggning för BDT – två delanläggningar är förberedda under Anläggning."
+      : "Beslutet gäller sluten tank – typen är förvald under Anläggning.");
+  }
   const adressSaknas = !el.adress1_linje1.value.trim() || !el.adress1_postnr.value.trim() || !el.adress1_stad.value.trim();
 
   // Behåll redan avbockade villkor om samma beslut laddas upp igen
@@ -1413,6 +1515,7 @@ async function handleBeslutUpload(input) {
   if (!parsed.beslutsnr) missing.push("beslutsnummer");
   if (!nAnl) missing.push("villkor");
   const notes = (parsed.varningar || []).filter(w => !/Hittade inga villkor/.test(w));
+  notes.push(...forslagNotes);
   const okMsg = `Inläst och sparat: ${file.name}. Ärende ${parsed.arendenr}, beslut ${parsed.beslutsnr}. ` +
     `${nAnl} villkor gäller utförandet${nDrift ? `, ${nDrift} gäller fastighetsägaren` : ""}.`;
   if (adressSaknas) notes.push(annanBostad && !fa.linje1
@@ -1569,7 +1672,7 @@ function findMissing() {
   const missingGroups = [];
 
   form.querySelectorAll(".field-group").forEach(fg => {
-    if (fg.closest(".no-print, .hidden") || fg.querySelector("#villkorAnlaggande, #kontrollList")) return;
+    if (fg.closest(".no-print, .hidden") || fg.querySelector("#villkorAnlaggande, #kontrollList, #kontrollList2")) return;
     if (!fg.querySelector(".req")) return;
     if (!fieldGroupValue(fg)) {
       problems.push(`${fieldGroupLabel(fg)} saknas`);
@@ -1580,18 +1683,36 @@ function findMissing() {
     problems.push("ange fabrikat och modell (Annat)");
     missingGroups.push(el.typ_anlaggning_annat.closest(".field-group"));
   }
-  const kontroll = currentKontrollpunkter();
-  if (!kontroll.length) {
-    problems.push("välj fabrikat och modell så att kontrollpunkterna visas");
-  } else {
-    const state = getKontrollState();
-    const ej = kontroll.filter(k => !(state[k.id] === "ok" || (k.cond && state[k.id] === "na")));
-    if (ej.length) {
-      problems.push(`${ej.length} kontrollpunkt${ej.length > 1 ? "er" : ""} enligt installationsanvisningen är inte avbockade`);
+  const slots = anl2Aktiv() ? [1, 2] : [1];
+  slots.forEach(n => {
+    const S = ANL_SLOT[n];
+    const namn = slots.length > 1 ? ` (delanläggning ${n})` : "";
+    if (el[S.fab].value === "annat" && !el[S.annat].value.trim()) {
+      problems.push("ange fabrikat och modell (Annat)" + namn);
+      missingGroups.push(el[S.annat].closest(".field-group"));
     }
+    const kontroll = currentKontrollpunkter(n);
+    if (!kontroll.length) {
+      problems.push("välj fabrikat och modell så att kontrollpunkterna visas" + namn);
+      missingGroups.push(document.getElementById(S.list).closest(".field-group"));
+    } else {
+      const state = getKontrollState(n);
+      const ej = kontroll.filter(k => !(state[k.id] === "ok" || (k.cond && state[k.id] === "na")));
+      if (ej.length) {
+        problems.push(`${ej.length} kontrollpunkt${ej.length > 1 ? "er" : ""} enligt installationsanvisningen är inte avbockade` + namn);
+        missingGroups.push(document.getElementById(S.list).closest(".field-group"));
+      }
+    }
+  });
+  // Toalettlösning och avloppsvatten måste gå ihop
+  const vatten = slots.map(n => el[ANL_SLOT[n].vatten].value).join(" ");
+  if (el.toalett.value && !el.toalett.value.startsWith("Vattentoalett") && /WC/.test(vatten)) {
+    problems.push(`toalettlösningen är ${el.toalett.value.toLowerCase()}, men en delanläggning tar emot WC-vatten`);
+    missingGroups.push(el.toalett.closest(".field-group"));
   }
-  if (problems.some(p => p.includes("kontrollpunkt"))) {
-    missingGroups.push(document.getElementById("kontrollList").closest(".field-group"));
+  if (el.toalett.value.startsWith("Vattentoalett") && vatten && !/WC/.test(vatten)) {
+    problems.push("toalettlösningen är vattentoalett, men ingen delanläggning tar emot WC-vatten");
+    missingGroups.push(el.toalett.closest(".field-group"));
   }
   if (!currentSignatureData()) {
     problems.push("underskrift saknas");

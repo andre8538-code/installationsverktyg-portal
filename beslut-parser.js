@@ -182,7 +182,7 @@ function parseBeslutLines(lines) {
     agare: { namn: "", linje1: "", postnr: "", stad: "" },          // adressat/fastighetsägare och dennes postadress
     fastighetsadress: { linje1: "", postnr: "", stad: "" },          // där avloppet ligger
     kommun: "", kommun_epost: "", handlaggare: "", handlaggare_epost: "", anlaggning: "",
-    villkor: [], atagandenIText: [], fotokrav: [], varningar: [],
+    villkor: [], atagandenIText: [], fotokrav: [], varningar: [], forslag: {},
   };
   if (!lines || !lines.length) return res;
   const L = lines.map(l => l.text);
@@ -264,6 +264,12 @@ function parseBeslutLines(lines) {
   if (!res.handlaggare && hl) res.handlaggare = hl.v;
   if (!res.handlaggare) { const i = L.findIndex(t => /^(Miljöinspektör|Miljö- och hälsoskyddsinspektör)$/i.test(t)); if (i > 0) res.handlaggare = `${L[i - 1]}, ${L[i]}`; }
   if ((m = all.match(/\b([a-zåäö]+\.[a-zåäö.]+@(?!gmail|hotmail|live|outlook)[\w-]+\.se)\b/i) || text.match(/e-post ([\w.]+@[\w-]+\.se)/i))) res.handlaggare_epost = m[1];
+
+  // Förslag på delanläggningar: sluten tank för WC och/eller separat BDT-anläggning
+  res.forslag = {
+    slutenTank: /sluten tank/i.test(text),
+    bdt: /(anmälan|anmäldes|även inrätta)[^.]{0,200}(bad-, disk-,? och tvättvatten|\bBDT\b)/i.test(text),
+  };
 
   // Villkor med typ, ansvar och grupp (anläggande = entreprenören bockar av, drift = fastighetsägaren)
   const used = new Set();
