@@ -365,7 +365,32 @@ async function onJoinOrg(e) {
   await loadSessionAndRoute();
 }
 
+async function pendingCount() {
+  const certs = await idbGetAll("pending_certificates").catch(() => []);
+  const photos = await idbGetAll("pending_photos").catch(() => []);
+  return { certs: certs.length, photos: photos.length, total: certs.length + photos.length };
+}
+
+// Det som ligger i kön finns bara i telefonen. Försök synka först, och varna
+// tydligt om något fortfarande inte har kommit upp till servern.
 async function onLogout() {
+  let p = await pendingCount();
+  if (p.total && navigator.onLine) {
+    await syncPending();
+    p = await pendingCount();
+  }
+  if (p.total) {
+    const delar = [];
+    if (p.certs) delar.push(`${p.certs} intyg`);
+    if (p.photos) delar.push(`${p.photos} foto${p.photos > 1 ? "n" : ""}`);
+    const ok = confirm(
+      `VARNING: ${delar.join(" och ")} har inte synkats till servern ännu.\n\n` +
+      `Det finns bara i den här telefonen. ` +
+      (navigator.onLine ? "Synkningen lyckades inte just nu." : "Du har ingen uppkoppling just nu.") +
+      `\n\nLoggar du ut kan det gå förlorat. Tryck Avbryt, vänta tills du har täckning och tryck Synka nu.\n\n` +
+      `Vill du ändå logga ut?`);
+    if (!ok) { updateSyncBadge(); return; }
+  }
   await sb.auth.signOut();
 }
 
