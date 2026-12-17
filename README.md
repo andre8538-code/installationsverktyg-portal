@@ -17,8 +17,16 @@ index.html      – hela gränssnittet (auth / dashboard / editor)
 style.css       – utseende (samma mörka tema som blanketten)
 app.js          – all logik (auth, org, Supabase-anrop, foton, signatur)
 config.js       – dina Supabase-uppgifter (fyll i, se nedan)
-sql/schema.sql  – databastabeller, RLS-policyer och RPC-funktioner
+anlaggningar.js – katalog: typ → fabrikat → modell med kontrollpunkter ur tillverkarnas anvisningar
+beslut-parser.js – läser tillståndsbeslut (PDF) och sorterar villkoren efter typ och ansvar
+intyg-pdf.js    – bygger PDF:en till kommunen
+service-worker.js – offline: appens filer hämtas från nätet först, sparad kopia när nät saknas
+kom-igang.pdf   – kom igång-guide för entreprenörer (byggs med tools/build_guide.py)
+SQL/            – databastabeller, RLS-policyer och RPC-funktioner (schema.sql + migreringar)
 ```
+
+Ändras arbetsflödet i appen: uppdatera hjälprutan i `index.html` och texten i
+`tools/build_guide.py`, och bygg om guiden med `python3 tools/build_guide.py kom-igang.pdf`.
 
 ## Hur behörigheter fungerar
 
