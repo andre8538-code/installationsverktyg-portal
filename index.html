@@ -833,9 +833,19 @@
       <input type="text" name="rec_annat_text" placeholder="Beskriv…" style="margin-top:0.5rem;">
     </div>
 
+    <div class="grid-2 no-print">
+      <div class="field-group">
+        <label>Bäddens längd</label>
+        <div class="input-unit"><input type="text" inputmode="decimal" name="badd_langd" id="baddLangd"><span>m</span></div>
+      </div>
+      <div class="field-group">
+        <label>Bäddens bredd</label>
+        <div class="input-unit"><input type="text" inputmode="decimal" name="badd_bredd" id="baddBredd"><span>m</span></div>
+      </div>
+    </div>
     <div class="field-group">
-      <label>Mått av bädd</label>
-      <div class="input-unit"><input type="text" name="matt_badd"><span>m</span></div>
+      <label>Mått och yta av bädd</label>
+      <input type="text" name="matt_badd" id="mattBadd" readonly class="computed" placeholder="Räknas ut från längd och bredd">
     </div>
 
     <div class="field-group">
@@ -858,9 +868,40 @@
       </div>
     </div>
 
+    <!-- Infiltrationsnivå: rör i spridningslager → underkant spridningslager.
+         Moduler → under spridarledningen, dvs. underkant + spridarplatta + modul. -->
     <div class="field-group">
-      <label>Spridningsledningar höjd över högsta grundvattenyta</label>
-      <div class="input-unit"><input type="number" name="spridning_hojd"><span>cm</span></div>
+      <label>Spridningssystem</label>
+      <div class="radio-group">
+        <label><input type="radio" name="spridningssystem" value="Rör i spridningslager"> Rör i spridningslager (traditionell infiltration)</label>
+        <label><input type="radio" name="spridningssystem" value="Moduler på spridarplattor"> Moduler på spridarplattor</label>
+        <label><input type="radio" name="spridningssystem" value="Moduler utan spridarplattor"> Moduler direkt på sand/grus</label>
+      </div>
+    </div>
+    <div class="grid-2">
+      <div class="field-group">
+        <label id="infilUkLabel">Underkant spridningslager (+ över, − under mark)</label>
+        <div class="input-unit"><input type="text" inputmode="decimal" name="infil_uk_niva" id="infilUk"><span>cm</span></div>
+      </div>
+      <div class="field-group">
+        <label>Högsta grundvattennivå (+ över, − under mark)</label>
+        <div class="input-unit"><input type="text" inputmode="decimal" name="gv_hogsta_niva" id="gvHogsta"><span>cm</span></div>
+      </div>
+    </div>
+    <div class="grid-2 hidden" id="modulHojder">
+      <div class="field-group">
+        <label>Spridarplattans höjd</label>
+        <div class="input-unit"><input type="text" inputmode="decimal" name="platta_hojd" id="plattaHojd" placeholder="t.ex. 3"><span>cm</span></div>
+      </div>
+      <div class="field-group">
+        <label>Modulens höjd</label>
+        <div class="input-unit"><input type="text" inputmode="decimal" name="modul_hojd" id="modulHojd" placeholder="t.ex. 28"><span>cm</span></div>
+      </div>
+    </div>
+    <p class="hint no-print" id="gvBerakning">Välj spridningssystem och fyll i nivåerna, så räknas avståndet till grundvattnet ut.</p>
+    <div class="field-group">
+      <label>Infiltrationsnivå över högsta grundvattenyta</label>
+      <div class="input-unit"><input type="number" name="spridning_hojd" id="spridningHojd"><span>cm</span></div>
     </div>
 
     <div class="field-group">

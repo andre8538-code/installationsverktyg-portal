@@ -207,6 +207,7 @@ function wireStaticButtons() {
   document.getElementById("beslutFile").onchange = (e) => handleBeslutUpload(e.target);
   document.getElementById("btnCreatePdf").onclick = onCreatePdf;
   wireAnlaggning();
+  wireBaddOchGv();
   document.getElementById("beslutView").onclick = openSavedBeslut;
   document.querySelector(".sig-reset").addEventListener("click", () => { sigCleared = true; resetGeneratedPdf(); });
   // Röd markering försvinner när fältet fylls i
@@ -875,9 +876,72 @@ function flashButton(id, text) {
 // EDITOR
 // ==================================================================
 
+// ---------- Bäddens yta och avstånd till grundvatten ----------
+const _num = v => { const t = String(v ?? "").trim().replace(",", ".").replace(/[−–]/g, "-"); return t === "" || isNaN(+t) ? null : +t; };
+const _fmt = (n, d = 1) => (Math.round(n * 10 ** d) / 10 ** d).toString().replace(".", ",");
+
+function updateBaddYta() {
+  const el = document.getElementById("certForm").elements;
+  const l = _num(el.badd_langd.value), b = _num(el.badd_bredd.value);
+  if (l !== null && b !== null && l > 0 && b > 0) el.matt_badd.value = `${_fmt(l, 2)} × ${_fmt(b, 2)} m = ${_fmt(l * b)} m²`;
+  else if (el.badd_langd.value || el.badd_bredd.value) el.matt_badd.value = "";
+}
+
+// Äldre intyg har "5,5x2" i fritext – dela upp i längd och bredd
+function migrateBaddMatt(el) {
+  if (el.badd_langd.value || el.badd_bredd.value || !el.matt_badd.value) return;
+  const m = el.matt_badd.value.match(/(\d+(?:[.,]\d+)?)\s*[x×*]\s*(\d+(?:[.,]\d+)?)/i);
+  if (m) { el.badd_langd.value = m[1]; el.badd_bredd.value = m[2]; updateBaddYta(); }
+}
+
+function updateGvBerakning() {
+  const el = document.getElementById("certForm").elements;
+  const sys = (document.querySelector('input[name="spridningssystem"]:checked') || {}).value || "";
+  const moduler = sys.startsWith("Moduler");
+  const plattor = sys === "Moduler på spridarplattor";
+  document.getElementById("modulHojder").classList.toggle("hidden", !moduler);
+  el.platta_hojd.closest(".field-group").classList.toggle("hidden", !plattor);
+  document.getElementById("infilUkLabel").textContent = moduler
+    ? (plattor ? "Underkant spridarplattor (+ över, − under mark)" : "Underkant moduler (+ över, − under mark)")
+    : "Underkant spridningslager (+ över, − under mark)";
+
+  const out = document.getElementById("gvBerakning");
+  const uk = _num(el.infil_uk_niva.value), gv = _num(el.gv_hogsta_niva.value);
+  const modul = _num(el.modul_hojd.value) ?? 0, platta = plattor ? (_num(el.platta_hojd.value) ?? 0) : 0;
+  out.className = "hint no-print";
+  if (!sys || uk === null || gv === null) {
+    out.textContent = "Välj spridningssystem och fyll i nivåerna, så räknas avståndet till grundvattnet ut.";
+    return;
+  }
+  if (moduler && _num(el.modul_hojd.value) === null) { out.textContent = "Fyll i modulens höjd."; return; }
+  const infil = uk + (moduler ? platta + modul : 0);   // infiltrationsnivå, cm i förhållande till mark
+  const avst = Math.round(infil - gv);
+  el.spridning_hojd.value = avst;
+  const delar = moduler
+    ? `${_fmt(uk, 0)}${plattor ? ` + ${_fmt(platta, 0)} (platta)` : ""} + ${_fmt(modul, 0)} (modul) = ${_fmt(infil, 0)} cm`
+    : `${_fmt(infil, 0)} cm (underkant spridningslager)`;
+  const bas = `Infiltrationsnivå ${delar}. Avstånd till högsta grundvattennivå: ${_fmt(avst / 100, 2)} m.`;
+  // Ställer beslutet inget krav på avstånd (t.ex. utsläppsbädd efter minireningsverk) bedöms det inte
+  const villkor = getVillkor();
+  if (villkor.length && !villkor.some(v => v.typ === "gv_avstand")) {
+    out.textContent = bas + " Beslutet har inget villkor om avstånd till grundvatten.";
+    return;
+  }
+  if (avst >= 100) { out.textContent = bas + " ✓ Minst 1 m."; out.classList.add("ok"); }
+  else if (avst >= 50) { out.textContent = bas + " Under 1 m – tillåts bara kortare perioder (högst 2 månader per år). Kontrollera mot beslutet."; out.classList.add("varning"); }
+  else { out.textContent = bas + " Under 0,5 m – får aldrig förekomma enligt de flesta beslut."; out.classList.add("fel"); }
+}
+
+function wireBaddOchGv() {
+  ["baddLangd", "baddBredd"].forEach(id => document.getElementById(id).addEventListener("input", updateBaddYta));
+  ["infilUk", "gvHogsta", "plattaHojd", "modulHojd"].forEach(id => document.getElementById(id).addEventListener("input", updateGvBerakning));
+  document.querySelectorAll('input[name="spridningssystem"]').forEach(r => r.addEventListener("change", updateGvBerakning));
+}
+
 async function openEditor(id, clientId) {
   const form = document.getElementById("certForm");
   form.reset();
+  setTimeout(updateGvBerakning, 0);
   // Dolda fält återställs inte av reset(), så töm dem uttryckligen
   form.querySelectorAll('input[type="hidden"]').forEach(h => { h.value = ""; });
   form.querySelectorAll(".missing").forEach(g => g.classList.remove("missing"));
@@ -1318,6 +1382,7 @@ async function handleBeslutUpload(input) {
     missing.length > 0 || !!saveNote);
   renderVillkor();
   updateKommunMail();
+  updateGvBerakning();
 }
 
 // Villkor om att själva utförandeintyget ska lämnas in kan inte vara uppfyllt
@@ -1392,6 +1457,8 @@ function renderVillkor() {
 // Saknas kommunens e-post fylls den i från listan över kända kommuner.
 function migrateOldFields(form, data) {
   const el = form.elements;
+  migrateBaddMatt(el);
+  updateGvBerakning();
   restoreAnlaggning(form, data || {});
   if (!el.kommun_epost.value) {
     el.kommun_epost.value = KOMMUN_EPOST[(el.kommun.value || "").trim().toLowerCase()] || "";
