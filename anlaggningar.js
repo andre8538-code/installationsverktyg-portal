@@ -410,6 +410,31 @@ const ANL_FABRIKAT = [
   },
   // ------------------------------------------------------------------
   {
+    key: "cipax", label: "Cipax", typer: ["sluten"],
+    modeller: [
+      {
+        key: "cipax_sluten_6000", typ: "sluten", label: "Cipax sluten tank 6000 L (art 23060)",
+        kalla: "Cipax, Installation och användarhandbok Sluten tank 6000L (utgåva 1)",
+        fakta: "6000 L · inlopp 1055 mm över tankbotten · grundvatten högst 950 mm över tankbotten · installationsdjup högst 1950 mm · lyftkraft tom tank 60 000 N",
+        kontroll: [
+          { id: "cx6_mark", text: "Väldränerad och fast mark – inte sank eller lös; ingen risk för överkörning av t.ex. personbil", cond: false },
+          { id: "cx6_gv", text: "Högsta grundvattennivån är högst 950 mm över tankbotten och når aldrig inloppsröret", cond: false },
+          { id: "cx6_djup", text: "Installationsdjupet är högst 1950 mm", cond: false },
+          { id: "cx6_grop", text: "Gropen minst ca 50 cm större än tanken runt om; dränering ut från gropen vid risk för grundvatten", cond: false },
+          { id: "cx6_bad", text: "Tanken står på minst 150 mm avplanad, väldränerad grus- eller sandbädd utan vassa stenar", cond: false },
+          { id: "cx6_forankring", text: "Grundvatten kan nå tanken – förankrad med åldersbeständiga band och ankarplattor dimensionerade för 60 000 N lyftkraft (6 ton), eller förankringsduk; inga vassa bandlås mot tanken", cond: true },
+          { id: "cx6_inlopp", text: "Inloppsröret inskjutet ca 200 mm i tanken", cond: false },
+          { id: "cx6_hals", text: "Förhöjningshals monterad med tätmassa och skruvarna åtdragna växelvis tills halsen bottnat", cond: true },
+          { id: "cx6_aterfyll", text: "Återfyllt med grus eller sand utan vassa stenar minst 200 mm runt om, väl ifyllt vid nederkanten och i de genomgående hålen – ingen markvibrator", cond: false },
+          { id: "cx6_larm", text: "Nivålarm (Cipax 606171 eller 606181) monterat i kanten ca 90° mot inloppet; larmar när ca 300 L återstår", cond: false },
+          { id: "cx6_tomning", text: "Separat tömningsrör – ventilationsrör av minst samma dimension monterat", cond: true },
+          { id: "cx6_lock", text: "Locket låst med verktyg; högst 250 kg last på lock och sarg", cond: false },
+        ],
+      },
+    ],
+  },
+  // ------------------------------------------------------------------
+  {
     key: "kingspan_vpi", label: "Kingspan VPI (glasfibertankar)", typer: ["sluten"],
     modeller: [
       {
