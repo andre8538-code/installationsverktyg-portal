@@ -656,7 +656,7 @@ html, body { overflow-x: clip; }
 .villkor-manual { display: flex; gap: 0.5rem; align-items: flex-start; margin-top: 0.6rem; font-size: 13px; }
 .villkor-manual.hidden { display: none; }
 #villkorDriftWrap summary { cursor: pointer; font-size: 13px; color: var(--muted); }
-.villkor-drift { margin: 0.6rem 0 0 1.2rem; padding: 0; font-size: 13px; line-height: 1.45; }
+.villkor-drift { margin: 0.6rem 0 0 0; padding: 0; list-style: none; font-size: 13px; line-height: 1.45; }
 .villkor-drift li { margin-bottom: 0.35rem; }
 .mail-btn { display: block; text-align: center; text-decoration: none; margin-bottom: 0.8rem; }
 .mail-btn.disabled { opacity: 0.45; }
