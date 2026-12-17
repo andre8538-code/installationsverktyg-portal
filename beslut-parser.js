@@ -14,6 +14,8 @@
 function _joinRow(items) {
   let out = "";
   items.forEach((it, i) => {
+    // Liten 2/3 direkt efter "m" är m²/m³; annars är det en vanlig siffra i mindre stil
+    if (it._upphojd) it.str = /m\s*$/.test(out) ? (it.str.trim() === "3" ? "³" : "²") : it.str.trim();
     if (i > 0) {
       const p = items[i - 1];
       const gap = it.transform[4] - (p.transform[4] + (p.width || 0));
@@ -35,7 +37,7 @@ async function beslutLinesFromPdf(doc) {
     const rows = [];
     for (const it of items) {
       // Upphöjda 2/3 (m², m³) är mindre och ligger lite högre – behandla som tecken på raden
-      if (Math.abs(it.transform[3]) < normal * 0.8 && /^[23]$/.test(it.str.trim())) it.str = it.str.trim() === "3" ? "³" : "²";
+      if (Math.abs(it.transform[3]) < normal * 0.8 && /^[23]$/.test(it.str.trim())) it._upphojd = true;
       const y = it.transform[5];
       let row = rows.find(r => Math.abs(r.y - y) <= 5);
       if (!row) { row = { y, items: [] }; rows.push(row); }
@@ -87,7 +89,7 @@ function _label(L, re) {
 
 // ---------- Villkor ----------
 
-const _STOP = /^(Bakgrund|Redogörelse för ärendet|Motiv för beslut|Skäl för beslut|Lagstöd|Laghänvisning|Beskrivning av ärendet|Handlingar kopplade till tillståndet|Avgift|Upplysningar|Information|Kontakta Miljö|Enligt 19 §|Detta beslut kan|Beslutet om avgift|Hur man överklagar)\b/i;
+const _STOP = /^(Giltighetstid|Bakgrund|Redogörelse för ärendet|Motiv för beslut|Skäl för beslut|Lagstöd|Laghänvisning|Beskrivning av ärendet|Handlingar kopplade till tillståndet|Avgift|Upplysningar|Information|Kontakta Miljö|Enligt 19 §|Detta beslut kan|Beslutet om avgift|Hur man överklagar)\b/i;
 const _START = /(följande villkor|nedanstående villkor|följande försiktighetsmått|Villkor för anläggandet)/i;
 
 function _parseVillkorList(clean) {
@@ -121,13 +123,14 @@ const VILLKOR_TYPER = [
   ["utforandeintyg", /utförandeintyg|entreprenörsrapport/i, "admin"],
   ["utformning", /ska bestå av:/i, "entreprenör"],
   ["kontrollbrunn", /kontrollbrunn/i, "entreprenör"],
+  ["anvisning", /läggningsanvisning|ska installeras.{0,80}enligt tillverkarens|installationsanvisning.{0,40}ska följas/i, "entreprenör"],
   ["serviceavtal", /giltigt avtal|avtal om (årlig, )?fackmannamässig|^service och uppföljning|serviceprotokoll/i, "fastighetsägare"],
   ["besiktning", /besiktas/i, "fastighetsägare"],
   ["egenkontroll", /(?<!\()egenkontroll(?!\))|regelbundet kontrollera|underhålla avloppsanläggningen|skötas och underhållas|drift- och underhållsinstruktion|ska dokumenteras|dokumentation från/i, "fastighetsägare"],
-  ["avvikelse", /avvikelser? från (detta beslut|tillståndet)/i, "entreprenör"],
+  ["avvikelse", /avvikelser? från (detta beslut|tillståndet)|avviker från tillståndet/i, "entreprenör"],
   ["informera", /ska informeras om detta beslut/i, "entreprenör"],
   ["fackmanna", /fackmannamässigt|sakkunnig/i, "entreprenör"],
-  ["placering", /(placeras|utföras|anläggas).{0,60}enligt|enligt (inlämnade|bifogade|inkommen)|dimensioneras och utföras/i, "entreprenör"],
+  ["placering", /placeras som situationsplanen|(placeras|utföras|anläggas).{0,60}enligt|enligt (inlämnade|bifogade|inkommen)|dimensioneras och utföras/i, "entreprenör"],
   ["ventilation", /ventileras|ventilation|luftas över tak/i, "entreprenör"],
   ["grundvattenror", /grundvattenrör/i, "entreprenör"],
   ["gv_avstand", /grundvattenytan|grundvattennivå/i, "entreprenör"],
@@ -136,9 +139,10 @@ const VILLKOR_TYPER = [
   ["larm", /larm/i, "entreprenör"],
   ["tak_dranvatten", /dränvatten|dräneringsvatten|dagvatten|ovidkommande vatten/i, "entreprenör"],
   ["allt_spillvatten", /allt spillvatten/i, "entreprenör"],
+  ["nivaer", /schaktbotten|spridarröret till befintlig markyta|tjockleken av lagret/i, "entreprenör"],
   ["anslutning", /får (ej|inte) kopplas|får kopplas till/i, "entreprenör"],
   ["utformning", /typgodkänd/i, "entreprenör"],
-  ["utformning", /våtvolym|volym på minst|yta om minst|grusyta|CE-märkt|biomoduler|gruslager|infiltrationsbädd med|ska avledas till|ska ledas till/i, "entreprenör"],
+  ["utformning", /våtvolym|volym på minst|yta om minst|grusyta|CE-märkt|biomoduler|gruslager|infiltrationsbädd med|ska avledas till|ska ledas till|ska pumpas till|ska anläggas med/i, "entreprenör"],
   ["filterbyte", /filtret ska bytas/i, "fastighetsägare"],
   ["reningskrav", /skyddsnivå|reduktion|reducera/i, "fastighetsägare"],
   ["fallningskemikalie", /fällningskemikalie|flockningsmedel|fällningsmedel/i, "fastighetsägare"],
@@ -174,6 +178,14 @@ function _splitAdress(a) {
   return out;
 }
 
+// Uppgifter som kommunen har i sin egen intygsblankett men inte skriver i beslutet
+const KOMMUN_KANT = {
+  "Skellefteå": {
+    epost: "bygg-ochmiljo.namnden@skelleftea.se",
+    fotokravSluten: ["översiktlig bild över den slutna tankens placering, enligt situationsplanen", "kringfyllnad", "larm", "extremt snålspolande toalett"],
+  },
+};
+
 // ---------- Huvudfunktion ----------
 
 function parseBeslutLines(lines) {
@@ -194,6 +206,7 @@ function parseBeslutLines(lines) {
 
   // Nummer och datum. Umeå/Piteå: rubrikrad följd av värden. Luleå/Gävle/Haparanda: ett diarienummer.
   if ((m = after(/^Datum\s+Ärende(nr|nummer)$/i).match(/(\d{4}-\d{2}-\d{2})\s+(\S+)/))) { res.beslutsdatum = m[1]; res.arendenr = m[2]; }
+  if (!res.arendenr && (m = after(/^Beslut\s+Diarienummer$/i).match(/(\d{4}-\d{2}-\d{2})\s+(\d{4}[.-]\d+)/))) { res.beslutsdatum = m[1]; res.arendenr = m[2]; }
   if ((m = after(/^Beslutsnr\s+Fastighet/i).match(/(\d{4}-\d+)\s+(.+)/))) { res.beslutsnr = m[1]; res.fastighet = m[2].trim(); }
   if (!res.beslutsnr && (m = all.match(/Beslutsnummer:?\s*(\d{4}-\d+)/i))) res.beslutsnr = m[1];
   if (!res.arendenr) {
@@ -208,7 +221,7 @@ function parseBeslutLines(lines) {
   if (!res.beslutsdatum && (m = L.slice(0, 15).join(" ").match(/\b(\d{4}-\d{2}-\d{2})\b/))) res.beslutsdatum = m[1];
 
   // Fastighet, sökande och adress
-  const fb = _label(L, /^Fastighetsbeteckning:\s*(.+)/i);
+  const fb = _label(L, /^Fastighet(?:sbeteckning)?:\s*(.+)/i);
   if (!res.fastighet && fb) res.fastighet = fb.v;
   if (!res.fastighet && (m = text.match(/på fastigheten ([A-ZÅÄÖ][A-ZÅÄÖa-zåäö-]*(?: [A-ZÅÄÖa-zåäö-]+)? \d+:\d+)/))) res.fastighet = m[1];
   const ai = L.findIndex(t => /^Adressat för beslut:/i.test(t));
@@ -254,7 +267,7 @@ function parseBeslutLines(lines) {
   }
 
   // Kommun, e-post och handläggare
-  if ((m = text.match(/(miljoochhalsoskydd@umea\.se)/i) || all.match(/\b((?:miljo|miljobygg|miljo-bygg|bygg|samhallsbyggnad)[\w.-]*@[\w-]+\.se)\b/i))) res.kommun_epost = m[1];
+  if ((m = text.match(/(miljoochhalsoskydd@umea\.se)/i) || all.match(/\b((?:miljo|miljobygg|miljo-bygg|bygg|samhallsbyggnad)[\w.-]*@[\w-]+\.se)\b/i))) res.kommun_epost = m[1].toLowerCase();
   const dom = (res.kommun_epost.match(/@([\w-]+)\.se$/) || [])[1];
   if (dom && _KOMMUN_DOMAN[dom]) res.kommun = _KOMMUN_DOMAN[dom];
   if (!res.kommun && (m = all.match(/\b([A-ZÅÄÖ][a-zåäö]+) (?:kommun|stad)\b/))) res.kommun = m[1];
@@ -296,12 +309,19 @@ function parseBeslutLines(lines) {
     res.villkor.push({ nr: "B" + (i + 1), text: t, grupp: "anlaggande", typ: "beslutstext", ansvar: "entreprenör", ok: false, info, kalla: "beslutstext" });
   });
 
+  // Kommunens egen intygsblankett: e-post och fotokrav
+  const kant = KOMMUN_KANT[res.kommun];
+  if (kant) {
+    if (!res.kommun_epost && kant.epost) res.kommun_epost = kant.epost;
+    if (res.forslag.slutenTank && kant.fotokravSluten) { res.fotokrav = [...kant.fotokravSluten]; res._fotoKalla = "blankett"; }
+  }
+
   // Foton som kommunen uttryckligen kräver (Gävle listar dem i villkoret)
-  if ((m = text.match(/foton som visar:?\s*(.+?)(?:Vi är tacksamma|Villkor för|$)/i))) {
+  if (!res.fotokrav.length && (m = text.match(/foton som visar:?\s*(.+?)(?:Vi är tacksamma|Villkor för|$)/i))) {
     res.fotokrav = m[1].split(/\s[a-h]\)\s/).map(x => x.replace(/^[a-h]\)\s*/, "").replace(/[,.]\s*$/, "").trim()).filter(Boolean);
   }
   if (res.fotokrav.length) {
-    res.villkor.push({ nr: "F", text: "Kommunen vill ha foton som visar: " + res.fotokrav.join("; ") + ".", grupp: "anlaggande",
+    res.villkor.push({ nr: "F", text: (res._fotoKalla === "blankett" ? "Kommunens intygsblankett kräver foton av: " : "Kommunen vill ha foton som visar: ") + res.fotokrav.join("; ") + ".", grupp: "anlaggande",
       typ: "fotokrav", ansvar: "entreprenör", ok: false, info: true, kalla: "beslutstext" });
   }
   return res;
