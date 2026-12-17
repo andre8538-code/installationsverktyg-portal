@@ -706,3 +706,10 @@ html, body { overflow-x: clip; }
 .admin-org .users div { display: flex; justify-content: space-between; gap: 0.5rem; padding: 0.3rem 0; border-top: 1px solid #eef1f6; }
 .status-pill.off { border-color: var(--danger, #b3261e); color: var(--danger, #b3261e); }
 @media (max-width: 640px) { .admin-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Beräknade fält och avståndskontroll */
+input.computed { background: #f3f5f8; color: #1a2a44; }
+#gvBerakning { margin-top: -0.3rem; }
+#gvBerakning.ok { color: #1e6e3c; font-style: normal; font-weight: 600; }
+#gvBerakning.varning { color: #9a6a00; font-style: normal; font-weight: 600; }
+#gvBerakning.fel { color: var(--danger); font-style: normal; font-weight: 600; }
