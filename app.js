@@ -1184,19 +1184,10 @@ async function loadPdfJs() {
   return pdfjsLib;
 }
 
-async function pdfToText(file) {
+async function pdfToLines(file) {
   const lib = await loadPdfJs();
   const doc = await lib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
-  let out = "";
-  for (let i = 1; i <= doc.numPages; i++) {
-    const tc = await (await doc.getPage(i)).getTextContent();
-    for (const it of tc.items) {
-      out += it.str;
-      out += it.hasEOL ? "\n" : (it.str.endsWith(" ") ? "" : " ");
-    }
-    out += "\n\f\n";
-  }
-  return out;
+  return beslutLinesFromPdf(doc);
 }
 
 async function handleBeslutUpload(input) {
@@ -1217,7 +1208,7 @@ async function handleBeslutUpload(input) {
 
   let parsed;
   try {
-    parsed = parseBeslutText(await pdfToText(file));
+    parsed = parseBeslutLines(await pdfToLines(file));
   } catch (e) {
     console.error(e);
     setBeslutStatus(navigator.onLine
@@ -1249,14 +1240,18 @@ async function handleBeslutUpload(input) {
   el.beslut_filnamn.value = file.name;
   el.beslut_inlast.value = new Date().toISOString();
 
-  const nAnl = parsed.villkor.filter(v => v.grupp === "anlaggande" && !isInlamningsVillkor(v)).length;
+  const nAnl = parsed.villkor.filter(v => v.grupp === "anlaggande" && !isInlamningsVillkor(v) && !isInfoVillkor(v)).length;
+  const nDrift = parsed.villkor.filter(v => v.grupp === "drift").length;
   const missing = [];
   if (!parsed.arendenr) missing.push("ärendenummer");
   if (!parsed.beslutsnr) missing.push("beslutsnummer");
   if (!nAnl) missing.push("villkor");
+  const notes = (parsed.varningar || []).filter(w => !/Hittade inga villkor/.test(w));
+  const okMsg = `Inläst och sparat: ${file.name}. Ärende ${parsed.arendenr}, beslut ${parsed.beslutsnr}. ` +
+    `${nAnl} villkor gäller utförandet${nDrift ? `, ${nDrift} gäller fastighetsägaren` : ""}.`;
   setBeslutStatus((missing.length
-    ? `Inläst: ${file.name}. Hittade inte ${missing.join(", ")}. Fyll i det för hand.`
-    : `Inläst och sparat: ${file.name}. Ärende ${parsed.arendenr}, beslut ${parsed.beslutsnr}, ${nAnl} villkor för anläggandet.`) + saveNote,
+    ? `Inläst: ${file.name}. Hittade inte ${missing.join(", ")}. Fyll i det för hand. Känner verktyget inte igen beslutet, skicka det gärna till info@avloppinorr.se så lägger vi till kommunen.`
+    : okMsg) + (notes.length ? " " + notes.join(" ") : "") + saveNote,
     missing.length > 0 || !!saveNote);
   if (parsed.fastighet && el.fastighetsbeteckning.value &&
       norm(parsed.fastighet) !== norm(el.fastighetsbeteckning.value)) {
@@ -1269,7 +1264,13 @@ async function handleBeslutUpload(input) {
 // Villkor om att själva utförandeintyget ska lämnas in kan inte vara uppfyllt
 // innan intyget har skickats, så det bockas inte av utan visas som information.
 function isInlamningsVillkor(v) {
-  return /utförandeintyg/i.test(v.text || "");
+  return !v.info && /utförandeintyg|entreprenörsrapport/i.test(v.text || "");
+}
+
+// Information ur beslutstexten (t.ex. att mindre ändringar får beskrivas i intyget,
+// eller vilka foton kommunen vill ha). Visas men bockas inte av.
+function isInfoVillkor(v) {
+  return !!v.info;
 }
 
 function norm(s) { return (s || "").toUpperCase().replace(/\s+/g, " ").trim(); }
@@ -1292,15 +1293,23 @@ function renderVillkor() {
   const box = document.getElementById("villkorAnlaggande");
   box.innerHTML = anl.length ? "" : '<p class="hint">Ladda upp tillståndsbeslutet så visas villkoren här.</p>';
   anl.forEach(v => {
+    if (isInfoVillkor(v)) {
+      const info = document.createElement("div");
+      info.className = "villkor-auto";
+      info.innerHTML = `<span class="villkor-auto-mark">ℹ</span> <span><b>${escapeHtml(String(v.nr))}.</b> ${escapeHtml(v.text)}<br><em>Ur beslutstexten – att känna till, inget att bocka av.</em></span>`;
+      box.appendChild(info);
+      return;
+    }
     if (isInlamningsVillkor(v)) {
       const info = document.createElement("div");
       info.className = "villkor-auto";
-      info.innerHTML = `<span class="villkor-auto-mark">✉</span> <span><b>${v.nr}.</b> ${escapeHtml(v.text)}<br><em>Uppfylls när du skickar intyget till kommunen.</em></span>`;
+      info.innerHTML = `<span class="villkor-auto-mark">✉</span> <span><b>${escapeHtml(String(v.nr))}.</b> ${escapeHtml(v.text)}<br><em>Uppfylls när du skickar intyget till kommunen.</em></span>`;
       box.appendChild(info);
       return;
     }
     const label = document.createElement("label");
-    label.innerHTML = `<input type="checkbox" ${v.ok ? "checked" : ""}> <span><b>${v.nr}.</b> ${escapeHtml(v.text)}</span>`;
+    const kalla = v.kalla === "beslutstext" ? ' <em class="hint">(ur beslutstexten, inte villkorslistan)</em>' : "";
+    label.innerHTML = `<input type="checkbox" ${v.ok ? "checked" : ""}> <span><b>${escapeHtml(String(v.nr))}.</b> ${escapeHtml(v.text)}${kalla}</span>`;
     label.querySelector("input").onchange = (e) => {
       const all = getVillkor();
       const t = all.find(x => x.nr === v.nr && x.grupp === v.grupp);
@@ -1311,7 +1320,7 @@ function renderVillkor() {
   });
 
   document.getElementById("villkorDrift").innerHTML =
-    drift.map(v => `<li value="${v.nr}">${escapeHtml(v.text)}</li>`).join("");
+    drift.map(v => `<li><b>${escapeHtml(String(v.nr))}.</b> ${escapeHtml(v.text)}</li>`).join("");
   document.getElementById("villkorDriftWrap").classList.toggle("hidden", !drift.length);
 
   // Den manuella rutan visas bara när beslut finns men villkoren inte gick att läsa in,
@@ -1431,7 +1440,7 @@ function findMissing() {
   }
   const anl = getVillkor().filter(v => v.grupp === "anlaggande");
   if (anl.length) {
-    const notOk = anl.filter(v => !v.ok && !isInlamningsVillkor(v)).map(v => v.nr);
+    const notOk = anl.filter(v => !v.ok && !isInlamningsVillkor(v) && !isInfoVillkor(v)).map(v => v.nr);
     if (notOk.length) problems.push(`villkor ${notOk.join(", ")} är inte avbockade`);
   } else if (!el.villkor_last_manuellt.checked) {
     problems.push("villkoren för anläggandet är inte bekräftade");

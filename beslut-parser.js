@@ -1,73 +1,269 @@
-// Läser ut ärendenummer, beslutsnummer, fastighet, handläggare, kommunens
-// e-post och villkoren ur texten i ett tillståndsbeslut för enskilt avlopp.
-// Byggd mot Umeå kommuns beslutsmall. Andra kommuner kan ha annan layout;
-// då hittas kanske bara en del, och resten fylls i för hand.
+// Läser ut uppgifter ur ett tillståndsbeslut för enskilt avlopp:
+// ärende- och beslutsnummer, datum, fastighet, sökande, handläggare,
+// kommunens e-post, anläggning och villkoren. Varje villkor får en typ
+// (larm, ventilation, grundvattenrör …) och vem som ansvarar för det
+// (entreprenör eller fastighetsägare), eftersom samma villkor har olika
+// nummer i olika kommuners beslut.
+//
+// Testad mot beslut från Umeå, Luleå, Piteå, Gävle och Haparanda.
+// Hittas inte allt fylls resten i för hand – inläsningen stoppar aldrig.
 
-function parseBeslutText(raw) {
-  const res = {
-    arendenr: "", beslutsnr: "", beslutsdatum: "", fastighet: "",
-    kommun: "", kommun_epost: "", handlaggare: "", handlaggare_epost: "",
-    villkor: [],
-  };
-  if (!raw) return res;
+// ---------- Från PDF till rader ----------
 
-  // Normalisera: avstavningar över radbrytning ("tillver - \nkarens") och blanksteg
-  let text = raw
-    .replace(/\r/g, "")
-    .replace(/(\p{L})\s*-\s*\n\s*(\p{Ll})/gu, "$1$2")
-    .replace(/[ \t ]+/g, " ");
-
-  // Ta bort sidhuvuden på sidorna 2 och framåt (kommunnamn, nämnd, datum, ärendenr, sidnummer)
-  const body = text.replace(
-    /\f?\n?[A-ZÅÄÖ ]+KOMMUN ?\n[^\n]*nämnden[^\n]*\n[^\n]*\n ?\d{1,2} ?\n/g, "\n"
-  ).replace(/\f/g, "\n");
-
-  let m;
-  if ((m = text.match(/Ärendenr(?:ummer)?\s*\n?\s*(\d{4}-\d{2}-\d{2})\s+(\d{4}-\d{1,6})/))) {
-    res.beslutsdatum = m[1]; res.arendenr = m[2];
-  } else if ((m = text.match(/Ärende(?:nr|nummer)[^\d\n]*\n?[^\d\n]*(\d{4}-\d{1,6})(?!-\d)/))) {
-    res.arendenr = m[1];
-  }
-  if ((m = text.match(/Beslutsnr\s*(?:Fastighet)?\s*\n?\s*(\d{4}-\d{1,6})(?!-\d)\s*([^\n]*\d+:\d+)?/))) {
-    res.beslutsnr = m[1];
-    if (m[2]) res.fastighet = m[2].trim();
-  }
-  if (!res.fastighet && (m = text.match(/på fastigheten\s+([A-ZÅÄÖ][A-ZÅÄÖa-zåäö\- ]+\d+:\d+)/))) {
-    res.fastighet = m[1].trim();
-  }
-  if ((m = text.match(/\n ?([A-ZÅÄÖ][a-zåäö]+(?:-[A-ZÅÄÖ][a-zåäö]+)?) kommun ?\n/))) {
-    res.kommun = m[1];
-  }
-  if ((m = text.match(/E-post\s+([\w.\-+]+@[\w.\-]+\.[a-z]{2,})/i))) {
-    res.kommun_epost = m[1];
-  }
-  if ((m = text.match(/För [^\n]*nämnden ?\n ?([A-ZÅÄÖ][^\n]{2,60}?) ?\n/))) {
-    res.handlaggare = m[1].trim();
-  }
-  if ((m = text.match(/handläggare[^@]{0,120}?([\w.\-]+@[\w.\-]+\.[a-z]{2,})/i))) {
-    res.handlaggare_epost = m[1];
-  }
-
-  // Villkor: numrerade punkter mellan "villkor" och slutet av villkorsdelen
-  const start = body.search(/förenat med följande villkor|Villkor för anläggandet/i);
-  if (start >= 0) {
-    let section = body.slice(start);
-    const end = section.search(/\n ?(Kontakta Miljö|Enligt 19 §|Detta beslut kan överklagas|Lagstöd ?\n)/);
-    if (end > 0) section = section.slice(0, end);
-
-    let grupp = "anlaggande";
-    const re = /\n ?(\d{1,2})\. +([\s\S]*?)(?=\n ?\d{1,2}\. +|\n ?Villkor för[^\n]*\n|$)|\n ?(Villkor för[^\n]*)(?=\n)/g;
-    let mm;
-    while ((mm = re.exec(section))) {
-      if (mm[3]) {
-        grupp = /drift|skötsel|underhåll/i.test(mm[3]) ? "drift" : "anlaggande";
-        continue;
-      }
-      const t = mm[2].replace(/\s*\n\s*/g, " ").replace(/\s+/g, " ").trim();
-      if (t) res.villkor.push({ nr: parseInt(mm[1], 10), text: t, grupp, ok: false });
+// Sätter ihop textbitarna på en rad: mellanslag bara där det finns ett glapp på sidan
+function _joinRow(items) {
+  let out = "";
+  items.forEach((it, i) => {
+    if (i > 0) {
+      const p = items[i - 1];
+      const gap = it.transform[4] - (p.transform[4] + (p.width || 0));
+      const fs = Math.abs(it.transform[3]) || 10;
+      if (gap > fs * 0.12 && !out.endsWith(" ") && !it.str.startsWith(" ")) out += " ";
     }
+    out += it.str;
+  });
+  return out.replace(/\s+([³²])/g, "$1").replace(/\s+/g, " ").replace(/\s+,/g, ",").trim();
+}
+
+// doc = ett pdf.js-dokument. Returnerar [{page, text}] rad för rad.
+async function beslutLinesFromPdf(doc) {
+  const lines = [];
+  for (let p = 1; p <= doc.numPages; p++) {
+    const items = (await (await doc.getPage(p)).getTextContent()).items.filter(i => i.str && i.str.trim());
+    const hs = items.map(i => Math.abs(i.transform[3])).sort((a, b) => a - b);
+    const normal = hs[Math.floor(hs.length / 2)] || 10;
+    const rows = [];
+    for (const it of items) {
+      // Upphöjda 2/3 (m², m³) är mindre och ligger lite högre – behandla som tecken på raden
+      if (Math.abs(it.transform[3]) < normal * 0.8 && /^[23]$/.test(it.str.trim())) it.str = it.str.trim() === "3" ? "³" : "²";
+      const y = it.transform[5];
+      let row = rows.find(r => Math.abs(r.y - y) <= 5);
+      if (!row) { row = { y, items: [] }; rows.push(row); }
+      row.items.push(it);
+    }
+    rows.sort((a, b) => b.y - a.y).forEach(r =>
+      lines.push({ page: p, text: _joinRow(r.items.sort((a, b) => a.transform[4] - b.transform[4])) }));
+  }
+  return lines;
+}
+
+// ---------- Hjälpare ----------
+
+// Radbrytning med avstavning: "tillver-" + "karens" → "tillverkarens", men "Tak-" + "och" behålls
+function _joinWrapped(a, b) {
+  if (/\p{L}-$/u.test(a) && /^\p{Ll}/u.test(b) && !/^(och|eller|samt)\b/.test(b)) return a.slice(0, -1) + b;
+  return a ? a + " " + b : b;
+}
+
+const _normKey = t => t.replace(/\d+\s*\(\d+\)|Sid\S*\s*\(\d+\)|\d+\(\d+\)|\b\d{4}-\d{2}-\d{2}\b/g, "#").replace(/\s+/g, " ").trim();
+
+// Sidhuvuden och sidfötter som inte ska blandas in i villkoren
+const _NOISE = [/^UMEÅ KOMMUN$/i, /^Umeå kommun Besöksadress/i, /^Miljö- och hälsoskydd Tel/i, /^Postadress/i,
+  /^Miljö- och hälsoskyddsnämnden Datum/i, /^\d{4}-\d{2}-\d{2} \S+$/, /^\d{1,2}$/, /^DELEGATIONSBESLUT/i,
+  /^Sida \d+ av \d+$/i, /^Expedierad /i, /^Beslut$/, /^\d{4}-\d{2}-\d{2}$/, /^[A-ZÅÄÖ][a-zåäö]{0,4}-\d{4}-\d+(:\d*)?$/,
+  /^POSTADRESS/, /^\d+\.[\dA-Z]+(\.[\dA-Z]+)*\.v\d+$/, /www\.|INTERNETADRESS|Bangårdsgatan|Org nummer|^\d{3} \d{2} \S+ DIREKT|^Avdelning miljö och bygg$/,
+  /^Handlingen är upprättad/i, /^Datum Ärendenummer$/i, /^Dnr:? \S+:?$/];
+
+function _cleanLines(lines) {
+  const pages = new Set(lines.map(l => l.page)).size;
+  const seen = new Map();
+  for (const l of lines) {
+    const k = _normKey(l.text);
+    if (!seen.has(k)) seen.set(k, new Set());
+    seen.get(k).add(l.page);
+  }
+  return lines.filter(l => {
+    if (_NOISE.some(r => r.test(l.text))) return false;
+    // Rader som återkommer på flera sidor är sidhuvud eller sidfot
+    if (pages > 1 && seen.get(_normKey(l.text)).size >= 2 && l.text.length < 120) return false;
+    return true;
+  }).map(l => l.text);
+}
+
+function _label(L, re) {
+  for (let i = 0; i < L.length; i++) { const m = L[i].match(re); if (m) return { v: m[1].trim(), i }; }
+  return null;
+}
+
+// ---------- Villkor ----------
+
+const _STOP = /^(Bakgrund|Redogörelse för ärendet|Motiv för beslut|Skäl för beslut|Lagstöd|Laghänvisning|Beskrivning av ärendet|Handlingar kopplade till tillståndet|Avgift|Upplysningar|Information|Kontakta Miljö|Enligt 19 §|Detta beslut kan|Beslutet om avgift|Hur man överklagar)\b/i;
+const _START = /(följande villkor|nedanstående villkor|följande försiktighetsmått|Villkor för anläggandet)/i;
+
+function _parseVillkorList(clean) {
+  const out = [];
+  let on = false, style = null, del = "okänd", cur = null, startNr = null, prev = "";
+  for (const t of clean) {
+    if (!on) {
+      if (_START.test(prev + " " + t)) {
+        on = true;
+        if (/Villkor för anläggandet/i.test(t)) del = "anläggande";
+        const m = t.match(/^(\d{1,2})\.\s/); if (m) startNr = +m[1]; // Piteå: "2. Förena beslutet med följande villkor:"
+      }
+      prev = t;
+      continue;
+    }
+    if (/^Villkor för (driften|skötsel)/i.test(t)) { del = "drift"; style = null; cur = null; continue; }
+    if (/^Villkor för anläggandet/i.test(t)) { del = "anläggande"; continue; }
+    if ((_STOP.test(t) && t.length < 60) || /beslutar att debitera/i.test(t)) break;
+    const num = t.match(/^(\d{1,2})\.\s+(.*)/), let_ = t.match(/^([a-h])[.)]\s+(.*)/);
+    if (!style) style = let_ && !num ? "letter" : "num";
+    if (style === "letter" && num && startNr !== null) break; // nästa punkt i beslutet, inte ett villkor
+    const m = style === "num" ? num : let_;
+    if (m) { cur = { nr: m[1], del, text: m[2] }; out.push(cur); }
+    else if (cur) cur.text = _joinWrapped(cur.text, t);
+  }
+  return out;
+}
+
+// Villkoren klassas på innehåll. Ordningen spelar roll – första träff vinner.
+const VILLKOR_TYPER = [
+  ["utforandeintyg", /utförandeintyg|entreprenörsrapport/i, "admin"],
+  ["utformning", /ska bestå av:/i, "entreprenör"],
+  ["kontrollbrunn", /kontrollbrunn/i, "entreprenör"],
+  ["serviceavtal", /giltigt avtal|avtal om (årlig, )?fackmannamässig|^service och uppföljning|serviceprotokoll/i, "fastighetsägare"],
+  ["besiktning", /besiktas/i, "fastighetsägare"],
+  ["egenkontroll", /(?<!\()egenkontroll(?!\))|regelbundet kontrollera|underhålla avloppsanläggningen|drift- och underhållsinstruktion|ska dokumenteras|dokumentation från/i, "fastighetsägare"],
+  ["avvikelse", /avvikelser? från (detta beslut|tillståndet)/i, "entreprenör"],
+  ["informera", /ska informeras om detta beslut/i, "entreprenör"],
+  ["fackmanna", /fackmannamässigt|sakkunnig/i, "entreprenör"],
+  ["placering", /(placeras|utföras|anläggas).{0,60}enligt|enligt (inlämnade|bifogade|inkommen)|dimensioneras och utföras/i, "entreprenör"],
+  ["ventilation", /ventileras|ventilation|luftas över tak/i, "entreprenör"],
+  ["grundvattenror", /grundvattenrör/i, "entreprenör"],
+  ["gv_avstand", /grundvattenytan|grundvattennivå/i, "entreprenör"],
+  ["frysrisk", /frysrisk/i, "entreprenör"],
+  ["luftningsror", /luftningsrör|inspektionsrör/i, "entreprenör"],
+  ["larm", /larm/i, "entreprenör"],
+  ["tak_dranvatten", /dränvatten|dräneringsvatten|dagvatten|ovidkommande vatten/i, "entreprenör"],
+  ["allt_spillvatten", /allt spillvatten/i, "entreprenör"],
+  ["utformning", /våtvolym|volym på minst|yta om minst|grusyta|CE-märkt|biomoduler|gruslager|infiltrationsbädd med|ska avledas till|ska ledas till/i, "entreprenör"],
+  ["filterbyte", /filtret ska bytas/i, "fastighetsägare"],
+  ["reningskrav", /skyddsnivå|reduktion|reducera/i, "fastighetsägare"],
+  ["fallningskemikalie", /fällningskemikalie|flockningsmedel|fällningsmedel/i, "fastighetsägare"],
+  ["slamtomning", /slamtömning|tömma slamavskiljaren/i, "fastighetsägare"],
+  ["vaxtlighet", /växtlighet|träd (eller|och) buskar|växter\/träd|rötter|rotinträngning/i, "fastighetsägare"],
+  ["fordon", /fordon|belastningar från/i, "fastighetsägare"],
+  ["kemikalier", /kemikalier/i, "fastighetsägare"],
+  ["belastning", /ska rena avloppsvatten|endast belastas|snålspolande/i, "fastighetsägare"],
+  ["andringar", /ändringar/i, "fastighetsägare"],
+  ["driftstorning", /strömavbrott|driftstörning/i, "fastighetsägare"],
+  ["handlingar", /tillgängligt hos|överlåtelse/i, "fastighetsägare"],
+];
+
+const _KOMMUN_DOMAN = { umea: "Umeå", lulea: "Luleå", pitea: "Piteå", gavle: "Gävle", haparanda: "Haparanda",
+  skelleftea: "Skellefteå", vannas: "Vännäs", nordmaling: "Nordmaling", robertsfors: "Robertsfors", bjurholm: "Bjurholm", vindeln: "Vindeln" };
+
+// ---------- Huvudfunktion ----------
+
+function parseBeslutLines(lines) {
+  const res = {
+    arendenr: "", beslutsnr: "", beslutsdatum: "", fastighet: "", sokande: "", adress: "",
+    kommun: "", kommun_epost: "", handlaggare: "", handlaggare_epost: "", anlaggning: "",
+    villkor: [], atagandenIText: [], fotokrav: [], varningar: [],
+  };
+  if (!lines || !lines.length) return res;
+  const L = lines.map(l => l.text);
+  const clean = _cleanLines(lines);
+  const text = clean.reduce((a, t) => _joinWrapped(a, t), "");
+  const all = L.join(" ");
+  const after = re => { const i = L.findIndex(t => re.test(t)); return i >= 0 ? L[i + 1] || "" : ""; };
+  let m;
+
+  // Nummer och datum. Umeå/Piteå: rubrikrad följd av värden. Luleå/Gävle/Haparanda: ett diarienummer.
+  if ((m = after(/^Datum\s+Ärende(nr|nummer)$/i).match(/(\d{4}-\d{2}-\d{2})\s+(\S+)/))) { res.beslutsdatum = m[1]; res.arendenr = m[2]; }
+  if ((m = after(/^Beslutsnr\s+Fastighet/i).match(/(\d{4}-\d+)\s+(.+)/))) { res.beslutsnr = m[1]; res.fastighet = m[2].trim(); }
+  if (!res.beslutsnr && (m = all.match(/Beslutsnummer:?\s*(\d{4}-\d+)/i))) res.beslutsnr = m[1];
+  if (!res.arendenr) {
+    const dnr = [...all.matchAll(/Dnr:?\s*([A-ZÅÄÖ][A-Za-zåäö]{0,4}-\d{4}-\d+(?::\d+)?)/g)].map(x => x[1]).sort((a, b) => b.length - a.length)[0]
+      || (all.match(/\b([A-ZÅÄÖ][a-zåäö]{0,4}-\d{4}-\d+)\b/) || [])[1];
+    if (dnr) res.arendenr = dnr;
+  }
+  if (!res.beslutsnr && res.arendenr) {
+    res.beslutsnr = res.arendenr;
+    res.varningar.push("Beslutet har bara ett diarienummer – det används som både ärende- och beslutsnummer.");
+  }
+  if (!res.beslutsdatum && (m = L.slice(0, 15).join(" ").match(/\b(\d{4}-\d{2}-\d{2})\b/))) res.beslutsdatum = m[1];
+
+  // Fastighet, sökande och adress
+  const fb = _label(L, /^Fastighetsbeteckning:\s*(.+)/i);
+  if (!res.fastighet && fb) res.fastighet = fb.v;
+  if (!res.fastighet && (m = text.match(/på fastigheten ([A-ZÅÄÖ][A-ZÅÄÖa-zåäö-]*(?: [A-ZÅÄÖa-zåäö-]+)? \d+:\d+)/))) res.fastighet = m[1];
+  const ai = L.findIndex(t => /^Adressat för beslut:/i.test(t));
+  if (ai >= 0) {
+    let a = L[ai].replace(/^Adressat för beslut:\s*/i, "");
+    if (/\d{3} ?\d{2}$/.test(a) && /^[A-ZÅÄÖ][a-zåäö]+\.?$/.test(L[ai + 1] || "")) a += " " + L[ai + 1];
+    res.sokande = a.replace(/\.$/, "");
+  }
+  const sk = _label(L, /^(?:Sökande|Verksamhetsutövare):\s*(.+)/i);
+  if (!res.sokande && sk) {
+    let v = sk.v, j = sk.i + 1;
+    while (j < L.length && j < sk.i + 3 && !/:/.test(L[j]) && !/^Beslut$/.test(L[j])) v += " " + L[j++];
+    res.sokande = v.replace(/\s+/g, " ");
+  }
+  if (!res.sokande && (m = text.match(/Sökande(?: är|,) ([A-ZÅÄÖ][\wåäö]+(?: [A-ZÅÄÖ][\wåäö]+)+)/))) res.sokande = m[1];
+  const ad = _label(L, /^(?:Fastighetsadress|Besöksadress|Adress):\s*(.+)/);
+  if (ad) res.adress = ad.v;
+
+  // Anläggning
+  const ANL = [/Tillståndet avser (?:ett |en )?(.+?)\.\s/, /Avloppsanläggningen utgörs av (.+?)\.\s/, /anlägga (en sluten tank[^.]*?) för/,
+    /ska (?:av)?ledas till (en [^.]+?)\./, /ansökt om inrättande av en avloppsanläggning, ([^.]+?) med ansluten/i,
+    /Anläggningen ska bestå av: (.+?) \d+\./, /anlägga (en enskild avloppsanläggning med [^.]+?) för/];
+  for (const re of ANL) {
+    if ((m = text.match(re))) { res.anlaggning = m[1].replace(/•\s*/g, "").replace(/,$/, "").replace(/\s+/g, " ").trim(); break; }
+  }
+
+  // Kommun, e-post och handläggare
+  if ((m = text.match(/(miljoochhalsoskydd@umea\.se)/i) || all.match(/\b((?:miljo|miljobygg|miljo-bygg|bygg|samhallsbyggnad)[\w.-]*@[\w-]+\.se)\b/i))) res.kommun_epost = m[1];
+  const dom = (res.kommun_epost.match(/@([\w-]+)\.se$/) || [])[1];
+  if (dom && _KOMMUN_DOMAN[dom]) res.kommun = _KOMMUN_DOMAN[dom];
+  if (!res.kommun && (m = all.match(/\b([A-ZÅÄÖ][a-zåäö]+) (?:kommun|stad)\b/))) res.kommun = m[1];
+  const fs = clean.findIndex(t => /^För miljö- och hälsoskyddsnämnden/i.test(t));
+  if (fs >= 0) res.handlaggare = `${clean[fs + 1]}, ${clean[fs + 2]}`;
+  const hl = _label(L, /^Handläggare:\s*(.+)/i) || _label(L, /upprättad\/beslutad av (.+)/i);
+  if (!res.handlaggare && hl) res.handlaggare = hl.v;
+  if (!res.handlaggare) { const i = L.findIndex(t => /^(Miljöinspektör|Miljö- och hälsoskyddsinspektör)$/i.test(t)); if (i > 0) res.handlaggare = `${L[i - 1]}, ${L[i]}`; }
+  if ((m = all.match(/\b([a-zåäö]+\.[a-zåäö.]+@(?!gmail|hotmail|live|outlook)[\w-]+\.se)\b/i) || text.match(/e-post ([\w.]+@[\w-]+\.se)/i))) res.handlaggare_epost = m[1];
+
+  // Villkor med typ, ansvar och grupp (anläggande = entreprenören bockar av, drift = fastighetsägaren)
+  const used = new Set();
+  _parseVillkorList(clean).forEach(v => {
+    const hit = VILLKOR_TYPER.find(([, re]) => re.test(v.text));
+    const ansvar = hit ? hit[2] : "okänt";
+    const grupp = v.del === "anläggande" ? "anlaggande" : v.del === "drift" ? "drift" : (ansvar === "fastighetsägare" ? "drift" : "anlaggande");
+    let nr = /^\d+$/.test(v.nr) ? parseInt(v.nr, 10) : v.nr;
+    if (used.has(String(nr))) nr = "S" + nr; // Gävle börjar om numreringen för skötselvillkoren
+    used.add(String(nr));
+    res.villkor.push({ nr, text: v.text.trim(), grupp, typ: hit ? hit[0] : "okänd", ansvar, ok: false });
+    if (!hit) res.varningar.push(`Villkor ${nr} kunde inte sorteras – kontrollera vem det gäller.`);
+  });
+  if (!res.villkor.length) res.varningar.push("Hittade inga villkor – bocka i rutan om villkoren för hand.");
+
+  // Åtaganden som står i beslutstexten men inte bland villkoren (t.ex. perkolationstest vid anläggandet)
+  res.atagandenIText = (text.match(/[^.]*?(i samband med anläggandet|beskrivas i utförandeintyg|ska samråd först ske)[^.]*\./gi) || [])
+    .map(x => x.trim()).filter(x => !res.villkor.some(v => v.text.includes(x)));
+  res.atagandenIText.forEach((t, i) => {
+    const info = /samråd|beskrivas i utförandeintyg/i.test(t);
+    res.villkor.push({ nr: "B" + (i + 1), text: t, grupp: "anlaggande", typ: "beslutstext", ansvar: "entreprenör", ok: false, info, kalla: "beslutstext" });
+  });
+
+  // Foton som kommunen uttryckligen kräver (Gävle listar dem i villkoret)
+  if ((m = text.match(/foton som visar:?\s*(.+?)(?:Vi är tacksamma|Villkor för|$)/i))) {
+    res.fotokrav = m[1].split(/\s[a-h]\)\s/).map(x => x.replace(/^[a-h]\)\s*/, "").replace(/[,.]\s*$/, "").trim()).filter(Boolean);
+  }
+  if (res.fotokrav.length) {
+    res.villkor.push({ nr: "F", text: "Kommunen vill ha foton som visar: " + res.fotokrav.join("; ") + ".", grupp: "anlaggande",
+      typ: "fotokrav", ansvar: "entreprenör", ok: false, info: true, kalla: "beslutstext" });
   }
   return res;
 }
 
-if (typeof module !== "undefined") module.exports = { parseBeslutText };
+// Äldre anrop med ren text (sidor åtskilda med \f) fungerar fortfarande
+function parseBeslutText(raw) {
+  if (!raw) return parseBeslutLines([]);
+  const lines = [];
+  raw.replace(/\r/g, "").split("\f").forEach((pg, i) =>
+    pg.split("\n").map(t => t.replace(/[ \t]+/g, " ").trim()).filter(Boolean).forEach(t => lines.push({ page: i + 1, text: t })));
+  return parseBeslutLines(lines);
+}
+
+if (typeof module !== "undefined") module.exports = { parseBeslutLines, parseBeslutText, beslutLinesFromPdf, VILLKOR_TYPER };

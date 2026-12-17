@@ -195,14 +195,16 @@ async function buildIntygPdf(onProgress) {
     }
     sub("Villkor för anläggandet");
     list.forEach(v => {
-      const mark = isInlamningsVillkor(v) ? "Uppfylls genom detta intyg" : (v.ok ? "Uppfyllt" : "EJ AVBOCKAT");
+      const info = typeof isInfoVillkor === "function" && isInfoVillkor(v);
+      const done = v.ok || isInlamningsVillkor(v);
+      const mark = info ? "Information ur beslutet" : isInlamningsVillkor(v) ? "Uppfylls genom detta intyg" : (v.ok ? "Uppfyllt" : "EJ AVBOCKAT");
       doc.setFontSize(9);
       const lines = doc.splitTextToSize(`${v.nr}. ${v.text}`, W - 2 * M - 8);
       const h = lines.length * 4.2 + 6;
       ensure(h);
-      const okColor = v.ok || isInlamningsVillkor(v) ? [30, 110, 60] : [180, 40, 40];
+      const okColor = info ? GREY : done ? [30, 110, 60] : [180, 40, 40];
       doc.setFont("helvetica", "bold"); doc.setTextColor(...okColor);
-      doc.text(v.ok || isInlamningsVillkor(v) ? "OK" : "!", M, y + 3.2);
+      doc.text(info ? "i" : done ? "OK" : "!", M, y + 3.2);
       doc.text(mark, M + 8, y + 3.2);
       doc.setFont("helvetica", "normal"); doc.setTextColor(0);
       doc.text(lines, M + 8, y + 7.4);
