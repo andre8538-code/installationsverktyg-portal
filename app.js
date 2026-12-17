@@ -1330,7 +1330,7 @@ function currentKontrollpunkter(n = 1) {
   const efterVal = el[S.efter].value;
   const efter = efterVal && ![EFTER_INGEN, EFTER_GEMENSAM, "Utsläpp direkt till dike"].includes(efterVal) ? KONTROLL_EFTERSTEG : [];
   // Sluten tank: allmänna punkter om modellen inte har egna för sluten tank
-  const egna = typ === "sluten" && m.typ !== "sluten" ? KONTROLL_SLUTEN : m.kontroll;
+  const egna = typ === "sluten" ? (m.typ === "sluten" ? [...KONTROLL_SLUTEN_BAS, ...m.kontroll] : KONTROLL_SLUTEN) : m.kontroll;
   return [...KONTROLL_GEMENSAM, ...egna, ...efter];
 }
 
