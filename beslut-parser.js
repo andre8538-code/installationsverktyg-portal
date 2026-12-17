@@ -123,7 +123,7 @@ const VILLKOR_TYPER = [
   ["kontrollbrunn", /kontrollbrunn/i, "entreprenör"],
   ["serviceavtal", /giltigt avtal|avtal om (årlig, )?fackmannamässig|^service och uppföljning|serviceprotokoll/i, "fastighetsägare"],
   ["besiktning", /besiktas/i, "fastighetsägare"],
-  ["egenkontroll", /(?<!\()egenkontroll(?!\))|regelbundet kontrollera|underhålla avloppsanläggningen|drift- och underhållsinstruktion|ska dokumenteras|dokumentation från/i, "fastighetsägare"],
+  ["egenkontroll", /(?<!\()egenkontroll(?!\))|regelbundet kontrollera|underhålla avloppsanläggningen|skötas och underhållas|drift- och underhållsinstruktion|ska dokumenteras|dokumentation från/i, "fastighetsägare"],
   ["avvikelse", /avvikelser? från (detta beslut|tillståndet)/i, "entreprenör"],
   ["informera", /ska informeras om detta beslut/i, "entreprenör"],
   ["fackmanna", /fackmannamässigt|sakkunnig/i, "entreprenör"],
@@ -136,6 +136,8 @@ const VILLKOR_TYPER = [
   ["larm", /larm/i, "entreprenör"],
   ["tak_dranvatten", /dränvatten|dräneringsvatten|dagvatten|ovidkommande vatten/i, "entreprenör"],
   ["allt_spillvatten", /allt spillvatten/i, "entreprenör"],
+  ["anslutning", /får (ej|inte) kopplas|får kopplas till/i, "entreprenör"],
+  ["utformning", /typgodkänd/i, "entreprenör"],
   ["utformning", /våtvolym|volym på minst|yta om minst|grusyta|CE-märkt|biomoduler|gruslager|infiltrationsbädd med|ska avledas till|ska ledas till/i, "entreprenör"],
   ["filterbyte", /filtret ska bytas/i, "fastighetsägare"],
   ["reningskrav", /skyddsnivå|reduktion|reducera/i, "fastighetsägare"],
@@ -153,11 +155,32 @@ const VILLKOR_TYPER = [
 const _KOMMUN_DOMAN = { umea: "Umeå", lulea: "Luleå", pitea: "Piteå", gavle: "Gävle", haparanda: "Haparanda",
   skelleftea: "Skellefteå", vannas: "Vännäs", nordmaling: "Nordmaling", robertsfors: "Robertsfors", bjurholm: "Bjurholm", vindeln: "Vindeln" };
 
+// "VÄSTRA PARKGATAN 13" → "Västra Parkgatan 13"; blandad skrift lämnas som den är
+function _titel(t) {
+  if (!t || t !== t.toUpperCase()) return t || "";
+  return t.toLowerCase().replace(/(^|[\s-])(\p{L})/gu, (x, a, b) => a + b.toUpperCase());
+}
+
+// "Lövnäsvägen 11A, 817 94 Axmar" / "Råne Fällträsk 456, Niemisel" / "Fritidsvägen 81"
+function _splitAdress(a) {
+  const out = { linje1: "", postnr: "", stad: "" };
+  if (!a) return out;
+  const parts = a.split(",").map(x => x.trim()).filter(Boolean);
+  out.linje1 = _titel(parts[0] || "");
+  const rest = parts.slice(1).join(" ");
+  const pm = rest.match(/(\d{3} ?\d{2})\s*(.*)/);
+  if (pm) { out.postnr = pm[1].replace(/\s/g, ""); out.stad = _titel(pm[2]); }
+  else if (rest) out.stad = _titel(rest);
+  return out;
+}
+
 // ---------- Huvudfunktion ----------
 
 function parseBeslutLines(lines) {
   const res = {
     arendenr: "", beslutsnr: "", beslutsdatum: "", fastighet: "", sokande: "", adress: "",
+    agare: { namn: "", linje1: "", postnr: "", stad: "" },          // adressat/fastighetsägare och dennes postadress
+    fastighetsadress: { linje1: "", postnr: "", stad: "" },          // där avloppet ligger
     kommun: "", kommun_epost: "", handlaggare: "", handlaggare_epost: "", anlaggning: "",
     villkor: [], atagandenIText: [], fotokrav: [], varningar: [],
   };
@@ -203,6 +226,24 @@ function parseBeslutLines(lines) {
   if (!res.sokande && (m = text.match(/Sökande(?: är|,) ([A-ZÅÄÖ][\wåäö]+(?: [A-ZÅÄÖ][\wåäö]+)+)/))) res.sokande = m[1];
   const ad = _label(L, /^(?:Fastighetsadress|Besöksadress|Adress):\s*(.+)/);
   if (ad) res.adress = ad.v;
+  if (!res.adress && (m = text.match(/med adress ([^,.]+?\d+\s?[A-Za-z]?)(?:,|\s+anlägga|\.)/))) res.adress = m[1].trim(); // Umeå
+  res.fastighetsadress = _splitAdress(res.adress);
+
+  // Adressaten (fastighetsägaren) står med namn, gata och postnummer + ort i brevhuvudet
+  const pi = L.slice(0, 30).findIndex(t => /^\d{3} ?\d{2} [A-ZÅÄÖa-zåäö]/.test(t) && !/DIREKT|Postadress/i.test(t));
+  if (pi >= 2) {
+    const pm = L[pi].match(/^(\d{3} ?\d{2}) (.+)$/);
+    res.agare = { namn: L[pi - 2], linje1: L[pi - 1], postnr: pm[1].replace(/\s/g, ""), stad: _titel(pm[2]) };
+    if (/kommun|nämnd|inspektör|^\d/i.test(res.agare.namn)) res.agare.namn = "";
+  }
+  if (!res.agare.namn && res.sokande) res.agare.namn = res.sokande.split(/,|\s\(| via ombud/)[0].trim();
+  if (res.agare.linje1) res.agare.linje1 = _titel(res.agare.linje1);
+  // Bor ägaren på fastigheten finns postnummer och ort i brevhuvudet
+  const fa = res.fastighetsadress;
+  if (fa.linje1 && res.agare.linje1 && fa.linje1.toLowerCase() === res.agare.linje1.toLowerCase()) {
+    if (!fa.postnr) fa.postnr = res.agare.postnr;
+    if (!fa.stad) fa.stad = res.agare.stad;
+  }
 
   // Anläggning
   const ANL = [/Tillståndet avser (?:ett |en )?(.+?)\.\s/, /Avloppsanläggningen utgörs av (.+?)\.\s/, /anlägga (en sluten tank[^.]*?) för/,
@@ -229,7 +270,10 @@ function parseBeslutLines(lines) {
   _parseVillkorList(clean).forEach(v => {
     const hit = VILLKOR_TYPER.find(([, re]) => re.test(v.text));
     const ansvar = hit ? hit[2] : "okänt";
-    const grupp = v.del === "anläggande" ? "anlaggande" : v.del === "drift" ? "drift" : (ansvar === "fastighetsägare" ? "drift" : "anlaggande");
+    // Villkor som entreprenören utför (t.ex. larm, tak- och dränvatten) hamnar under anläggandet
+    // även när kommunen har lagt dem under driften – annars bockas de aldrig av.
+    const grupp = (ansvar === "entreprenör" || ansvar === "admin") ? "anlaggande"
+      : v.del === "anläggande" ? "anlaggande" : v.del === "drift" ? "drift" : (ansvar === "fastighetsägare" ? "drift" : "anlaggande");
     let nr = /^\d+$/.test(v.nr) ? parseInt(v.nr, 10) : v.nr;
     if (used.has(String(nr))) nr = "S" + nr; // Gävle börjar om numreringen för skötselvillkoren
     used.add(String(nr));

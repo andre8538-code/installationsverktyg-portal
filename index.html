@@ -298,6 +298,18 @@
 
   <form id="certForm" onsubmit="return false;">
 
+    <!-- ── TILLSTÅNDSBESLUT (först, fyller i resten) ── -->
+    <div class="section-header no-print">Tillståndsbeslut</div>
+    <div class="field-group no-print">
+      <label>Tillståndsbeslut (PDF) <span class="req">*</span></label>
+      <input type="file" id="beslutFile" accept="application/pdf">
+      <input type="hidden" name="beslut_filnamn">
+      <input type="hidden" name="beslut_inlast">
+      <input type="hidden" name="beslut_path">
+      <p class="hint" id="beslutStatus">Börja här. Ladda upp kommunens beslut, så fylls fastighet, fastighetsägare, adresser, nummer, handläggare och villkor i automatiskt.</p>
+      <a href="#" class="hint hidden" id="beslutView" style="text-decoration:underline;">Visa sparat beslut</a>
+    </div>
+
     <!-- ── INSTALLATÖR ── -->
     <div class="section-header">Installatör</div>
 
@@ -515,15 +527,6 @@
     <!-- ── TILLSTÅND ── -->
     <div class="section-header">Tillstånd</div>
 
-    <div class="field-group no-print">
-      <label>Tillståndsbeslut (PDF) <span class="req">*</span></label>
-      <input type="file" id="beslutFile" accept="application/pdf">
-      <input type="hidden" name="beslut_filnamn">
-      <input type="hidden" name="beslut_inlast">
-      <input type="hidden" name="beslut_path">
-      <p class="hint" id="beslutStatus">Ladda upp kommunens beslut. Numren, handläggaren och villkoren läses in automatiskt.</p>
-      <a href="#" class="hint hidden" id="beslutView" style="text-decoration:underline;">Visa sparat beslut</a>
-    </div>
 
     <div class="grid-2">
       <div class="field-group">
