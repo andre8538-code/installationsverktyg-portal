@@ -24,6 +24,13 @@ const ANL_EFTERSTEG = [
 const EFTER_INGEN = "Ingen (sluten tank)";
 const EFTER_GEMENSAM = "Gemensam med delanläggning 1";
 
+// Gäller alla slutna tankar, även när tillverkarens egna punkter finns
+const KONTROLL_SLUTEN_BAS = [
+  { id: "st_volym", text: "Tankens volym är minst den som anges i beslutet", cond: false },
+  { id: "st_bara_wc", text: "Bara WC är anslutet – inget bad-, disk- eller tvättvatten går till tanken", cond: true },
+  { id: "st_tat", text: "Tanken vattenfylld och kontrollerad för läckage", cond: false },
+];
+
 // Allmänna kontrollpunkter för sluten tank – byts mot tillverkarens när anvisningen finns i katalogen
 const KONTROLL_SLUTEN = [
   { id: "st_volym", text: "Tankens volym är minst den som anges i beslutet", cond: false },
@@ -273,7 +280,7 @@ const ANL_FABRIKAT = [
   },
   // ------------------------------------------------------------------
   {
-    key: "fann", label: "FANN", typer: ["sla"],
+    key: "fann", label: "FANN", typer: ["sla", "sluten"],
     modeller: [
       ...[["sa2000", "FANN SA 2000ce slamavskiljare", false], ["sa2000_pint", "FANN SA 2000ce med PINT (pump i tanken)", true]].map(([k, lbl, pint]) => ({
         key: `fann_${k}`, typ: "sla", label: lbl,
@@ -296,11 +303,30 @@ const ANL_FABRIKAT = [
           ] : []),
         ],
       })),
+      {
+        key: "fann_st3000", typ: "sluten", label: "FANN sluten tank ST 3000L",
+        kalla: "FANN, Monteringsanvisning Sluten tank ST 3000L (2026-02-09)",
+        fakta: "3,6 × 1,2 × 1,08 m · NC 3 m³ (ca 3,5 m³ med inlopp på ovansidan) · inlopp 0,92 m över tankbotten · minsta schakt ca 4,2 × 1,7 × 1,6 m",
+        kontroll: [
+          { id: "fst_mark", text: "Förlagd i fast mark – inte i lös lera, dy eller torv", cond: false },
+          { id: "fst_gv", text: "Högsta grundvattennivån når inte över underkant ordinarie inlopp (0,92 m över tankbotten); gropen dränerad vid risk", cond: false },
+          { id: "fst_sughojd", text: "Nivåskillnaden mellan tankbotten och slambilens anslutning är högst 6 m", cond: false },
+          { id: "fst_skydd", text: "Skyddsfyllning ca 25 cm under och vid sidan (2–8 mm eller befintliga massor upp till 32 mm utan vassa stenar), väl packad mot tankens nedre del", cond: false },
+          { id: "fst_forankring", text: "Förankrad: minst 50 cm återfyllning, eller fiberduk N2 minst 2 m bred med 40 cm grav på varje långsida och 30 cm återfyllning, eller två korrosionsbeständiga spännband och 30 cm återfyllning", cond: true },
+          { id: "fst_aterfyll", text: "Återfyllning över hjässan högst 1 m (mer kräver markisolering och högst 80 cm befintliga massor)", cond: false },
+          { id: "fst_inlopp", text: "Tilloppsledningen har minst 1:100 fall och är packad under röret; spolbrunn vid riktningsändring", cond: false },
+          { id: "fst_stos", text: "Förhöjningsstosen monterad med alla åtta byglar innan tanken vattenfylldes, och kontrollerad med ca 0,5 l vatten", cond: false },
+          { id: "fst_lock", text: "Grönt PE 700-lock låst med låsband; reservlåsband kvar på lockets undersida", cond: false },
+          { id: "fst_larm", text: "FANN nivålarm monterat enligt den separata anvisningen", cond: false },
+          { id: "fst_teleskop", text: "Teleskoplock används – separat luftning av tanken installerad", cond: true },
+          { id: "fst_trafik", text: "Ingen trafiklast över tanken", cond: false },
+        ],
+      },
     ],
   },
   // ------------------------------------------------------------------
   {
-    key: "uponor", label: "Uponor", typer: ["sla"],
+    key: "uponor", label: "Uponor", typer: ["sla", "sluten"],
     modeller: [
       {
         key: "uponor_24_pump", typ: "sla", label: "Uponor slamavskiljare 2,4 m3 med pump",
@@ -329,6 +355,38 @@ const ANL_FABRIKAT = [
           { id: "up_delar", text: "Fiberduk och rördelar som levererats inne i tanken uttagna och använda", cond: false },
         ],
       },
+      {
+        key: "uponor_sluten_3", typ: "sluten", label: "Uponor sluten tank 3 m3",
+        kalla: "Uponor, Installationsanvisning sluten tank 3 m³ (06/2021)",
+        fakta: "2400 × 1630 × 1175 mm · max 1 m återfyllning över hjässan · högsta grundvatten 1 m över tankbotten",
+        kontroll: [
+          { id: "up3_bad", text: "Tanken står i våg på stenfri sand- eller grusbädd minst 10 cm tjock, packad och horisontell", cond: false },
+          { id: "up3_gv", text: "Högsta grundvattennivån är högst 1 m över tankbotten", cond: false },
+          { id: "up3_djup", text: "Högst 1 m återfyllning över tankens hjässa", cond: false },
+          { id: "up3_dranering", text: "Tät jord eller berg – avskärande dränering eller dräneringsbrunn anlagd", cond: true },
+          { id: "up3_forankring", text: "Förankrad med två Uponor förankringssystem (1003563); banden går inte över inkommande rör", cond: true },
+          { id: "up3_ror", text: "Tömningsröret monterat och smort, 110 mm-anslutningen vänd mot huset; packat under inkommande rör", cond: false },
+          { id: "up3_aterfyll", text: "Återfyllt med stenfri sand/grus, packad i lager om ca 20 cm – inte packat ovanpå tanken", cond: false },
+          { id: "up3_larm", text: "Fyllnadslarm monterat med givaren ca 30 cm under inkommande rör (ca 200 l buffert efter larm)", cond: false },
+          { id: "up3_frost", text: "Tanken frostisolerad med markskivor", cond: true },
+        ],
+      },
+      {
+        key: "uponor_sluten_53", typ: "sluten", label: "Uponor sluten tank 5,3 m3",
+        kalla: "Uponor, Installationsanvisning sluten tank 5,3 m³ (06/2021)",
+        fakta: "Ø 2400 mm, höjd 1565 mm · max 0,75 m över tankens överdel · högsta grundvatten 0,5 m över tankbotten",
+        kontroll: [
+          { id: "up5_schakt", text: "Schaktbotten utjämnad och packad; tanken står vågrätt", cond: false },
+          { id: "up5_gv", text: "Högsta grundvattennivån är högst 0,5 m över tankbotten", cond: false },
+          { id: "up5_djup", text: "Högst 0,75 m återfyllning över tankens överdel", cond: false },
+          { id: "up5_dranering", text: "Lera eller berg i schaktet – schaktet dränerat", cond: true },
+          { id: "up5_forankring", text: "Förankrad med tre set Uponor förankringssystem vid ankarsymbolerna (minst 0,45 m överfyllnad), eller i 10 cm betongfundament med sex rostfria byglar och 10 cm sand", cond: true },
+          { id: "up5_stigare", text: "Stigarröret står i våg med horisontell anslutning mot tanken och är kapat så att locket hamnar rätt mot marken", cond: false },
+          { id: "up5_aterfyll", text: "Återfyllt med stenfri sand, packad i lager om ca 20 cm", cond: false },
+          { id: "up5_larm", text: "Högnivålarm: givaren med markeringstejpen i jämnhöjd med inloppets överdel; larmenheten synlig inne i huset, kabeln i skyddsrör", cond: false },
+          { id: "up5_lock", text: "Tömningsrörets lock säkrat mot barn (åtdraget, låsbart eller skruvat)", cond: false },
+        ],
+      },
     ],
   },
   // ------------------------------------------------------------------
@@ -346,6 +404,28 @@ const ANL_FABRIKAT = [
           { id: "pl_fall", text: "Inloppsledning med minst 20 ‰ fall", cond: false },
           { id: "pl_pumpbrunn", text: "Pumpbrunn: 110 mm rör från tanken med minst 10 ‰ fall; PE 40 på utloppet (PE 32 max 50 m vid 2,5 m lyfthöjd)", cond: true },
           { id: "pl_forankring", text: "Högt grundvatten – tanken förankrad", cond: true },
+        ],
+      },
+    ],
+  },
+  // ------------------------------------------------------------------
+  {
+    key: "kingspan_vpi", label: "Kingspan VPI (glasfibertankar)", typer: ["sluten"],
+    modeller: [
+      {
+        key: "vpi_samletank", typ: "sluten", label: "Kingspan VPI sluten tank (samletank) i glasfiber",
+        kalla: "Kingspan VPI, Transport- og nedleggingsanvisning for tanker i GRP (mars 2025, norska)",
+        fakta: "Överfyllnad 500–1000 mm · 200 mm komprimerat underlag · minst 500 mm till schaktväggen i stabil mark",
+        kontroll: [
+          { id: "vpi_mottag", text: "Manlucka och stosar kontrollerade för skador vid mottagandet", cond: false },
+          { id: "vpi_bad", text: "Minst 200 mm komprimerat och plant underlag av föreskrivna massor (även ovanpå en betongplatta)", cond: false },
+          { id: "vpi_massor", text: "Omfyllning med makadam 8–16 mm eller grus högst 20 mm (tank upp till 15 m³), inte befintliga massor; avslutad ca 200 mm över tanken", cond: false },
+          { id: "vpi_pack", text: "Packat i lager, särskilt under tankens nedre kvartscirkel; vattenfyllt i takt med återfyllningen", cond: false },
+          { id: "vpi_overfyllnad", text: "Överfyllnaden är 500–1000 mm", cond: false },
+          { id: "vpi_grav", text: "Minst 500 mm till schaktväggen; i lösa massor minst en tankdiameter och fiberduk mot schaktväggen", cond: false },
+          { id: "vpi_forankring", text: "Högt grundvatten – förankrad i berg, betongplatta, betongbalkar eller jordankare med rundslingor (inte metall), minst 1,3 gånger lyftkraften", cond: true },
+          { id: "vpi_trafik", text: "Trafiklast – körbar installation med betongplatta eller asfalt/plattor enligt anvisningen", cond: true },
+          { id: "vpi_luft", text: "Tilloppsledningen har fall mot tanken och tanken luftas via husets luftning över tak", cond: false },
         ],
       },
     ],
