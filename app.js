@@ -208,6 +208,7 @@ function wireStaticButtons() {
   document.getElementById("btnCreatePdf").onclick = onCreatePdf;
   wireAnlaggning();
   wireBaddOchGv();
+  wireTypMark();
   document.getElementById("beslutView").onclick = openSavedBeslut;
   document.querySelector(".sig-reset").addEventListener("click", () => { sigCleared = true; resetGeneratedPdf(); });
   // Röd markering försvinner när fältet fylls i
@@ -938,10 +939,51 @@ function wireBaddOchGv() {
   document.querySelectorAll('input[name="spridningssystem"]').forEach(r => r.addEventListener("change", updateGvBerakning));
 }
 
+// ---------- Typ av mark: lista + "Annat" med egen text ----------
+// Värdet sparas i <select name="typ_mark">. Egen text läggs in som ett eget alternativ,
+// så att gamla intyg med fritext (t.ex. "lera") visas som de skrevs.
+function setTypMark(form, value) {
+  const sel = form.querySelector("#typMarkSel");
+  const wrap = document.getElementById("typMarkAnnatWrap");
+  const txt = document.getElementById("typMarkAnnat");
+  if (!sel) return;
+  sel.querySelectorAll("option[data-custom]").forEach(o => o.remove());
+  value = (value || "").trim();
+  const match = [...sel.options].find(o => !o.dataset.annat && o.value && o.value.toLowerCase() === value.toLowerCase());
+  if (!value) { sel.value = ""; sel.selectedIndex = 0; wrap.classList.add("hidden"); txt.value = ""; return; }
+  if (match) { sel.value = match.value; wrap.classList.add("hidden"); txt.value = ""; return; }
+  const o = new Option(value, value); o.dataset.custom = "1";
+  sel.insertBefore(o, sel.querySelector("option[data-annat]"));
+  sel.value = value; txt.value = value; wrap.classList.remove("hidden");
+}
+
+function wireTypMark() {
+  const form = document.getElementById("certForm");
+  const sel = document.getElementById("typMarkSel");
+  const wrap = document.getElementById("typMarkAnnatWrap");
+  const txt = document.getElementById("typMarkAnnat");
+  if (!sel) return;
+  sel.addEventListener("change", () => {
+    const opt = sel.options[sel.selectedIndex];
+    if (opt && opt.dataset.annat) { wrap.classList.remove("hidden"); txt.focus(); }
+    else if (opt && !opt.dataset.custom) { wrap.classList.add("hidden"); txt.value = ""; sel.querySelectorAll("option[data-custom]").forEach(o => o.remove()); }
+  });
+  txt.addEventListener("input", () => {
+    const v = txt.value;
+    sel.querySelectorAll("option[data-custom]").forEach(o => o.remove());
+    if (!v.trim()) { sel.selectedIndex = [...sel.options].findIndex(o => o.dataset.annat); return; }
+    const o = new Option(v.trim(), v.trim()); o.dataset.custom = "1";
+    sel.insertBefore(o, sel.querySelector("option[data-annat]"));
+    sel.value = v.trim();
+    form.querySelector("#typMarkSel").closest(".field-group").classList.remove("missing");
+  });
+}
+
 async function openEditor(id, clientId) {
   const form = document.getElementById("certForm");
   form.reset();
   setTimeout(updateGvBerakning, 0);
+  setTypMark(form, "");
   // Dolda fält återställs inte av reset(), så töm dem uttryckligen
   form.querySelectorAll('input[type="hidden"]').forEach(h => { h.value = ""; });
   form.querySelectorAll(".missing").forEach(g => g.classList.remove("missing"));
@@ -1459,6 +1501,7 @@ function migrateOldFields(form, data) {
   const el = form.elements;
   migrateBaddMatt(el);
   updateGvBerakning();
+  setTypMark(form, (data || {}).typ_mark);
   restoreAnlaggning(form, data || {});
   if (!el.kommun_epost.value) {
     el.kommun_epost.value = KOMMUN_EPOST[(el.kommun.value || "").trim().toLowerCase()] || "";
