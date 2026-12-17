@@ -12,12 +12,27 @@
 const ANL_TYPER = [
   { key: "mrv", label: "Minireningsverk (med efterpolering)" },
   { key: "sla", label: "Slamavskiljare med efterföljande rening" },
+  { key: "sluten", label: "Sluten tank" },
   { key: "annat", label: "Annat" },
 ];
 
 const ANL_EFTERSTEG = [
   "Utsläppsbädd", "Markbädd", "Infiltration", "Biomoduler / kompaktfilter", "Efterpoleringstunnlar",
   "Utsläpp direkt till dike", "Annat",
+];
+// Särskilda val: sluten tank har ingen rening efter, och delanläggning 2 kan dela bädd med 1
+const EFTER_INGEN = "Ingen (sluten tank)";
+const EFTER_GEMENSAM = "Gemensam med delanläggning 1";
+
+// Allmänna kontrollpunkter för sluten tank – byts mot tillverkarens när anvisningen finns i katalogen
+const KONTROLL_SLUTEN = [
+  { id: "st_volym", text: "Tankens volym är minst den som anges i beslutet", cond: false },
+  { id: "st_ce", text: "Tanken är CE-märkt/typgodkänd för sluten tank", cond: false },
+  { id: "st_larm", text: "Nivålarm (överfyllnadslarm) installerat och provat – larmar inne i bostaden", cond: false },
+  { id: "st_bara_wc", text: "Bara WC är anslutet – inget bad-, disk- eller tvättvatten går till tanken", cond: true },
+  { id: "st_tat", text: "Tanken vattenfylld och kontrollerad för läckage", cond: false },
+  { id: "st_forankring", text: "Tanken förankrad eftersom grundvattnet kan stå över tankbotten", cond: true },
+  { id: "st_sugledning", text: "Fast sugledning till uppställningsplatsen, med koppling under lock och frostskydd", cond: true },
 ];
 
 // Gäller alla tankar oavsett fabrikat
@@ -337,7 +352,7 @@ const ANL_FABRIKAT = [
   },
   // ------------------------------------------------------------------
   {
-    key: "annat", label: "Annat fabrikat", typer: ["mrv", "sla", "annat"],
+    key: "annat", label: "Annat fabrikat", typer: ["mrv", "sla", "sluten", "annat"],
     modeller: [
       {
         key: "annat", label: "Annan modell (ange)",

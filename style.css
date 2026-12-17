@@ -713,3 +713,8 @@ input.computed { background: #f3f5f8; color: #1a2a44; }
 #gvBerakning.ok { color: #1e6e3c; font-style: normal; font-weight: 600; }
 #gvBerakning.varning { color: #9a6a00; font-style: normal; font-weight: 600; }
 #gvBerakning.fel { color: var(--danger); font-style: normal; font-weight: 600; }
+
+/* Delanläggningar */
+.anl-block { border-left: 3px solid var(--gold, #b8933a); padding-left: 0.8rem; margin: 0.6rem 0 1rem; }
+.sub-header { font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; font-size: 13px; margin: 0.4rem 0 0.6rem; color: var(--navy, #1a3a6e); }
+#btnAnl2Add, #btnAnl2Remove { margin: 0.2rem 0 1rem; }

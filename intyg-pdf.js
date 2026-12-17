@@ -59,6 +59,8 @@ function collectPdfBlocks(form) {
       if (c.id === "photoCategories" || c.classList.contains("infobox") || c.tagName === "BUTTON" || c.tagName === "HR") continue;
       if (c.tagName === "DETAILS") continue;
       if (c.classList.contains("section-header")) { blocks.push({ type: "section", text: c.textContent.trim() }); continue; }
+      if (c.classList.contains("sub-header")) { blocks.push({ type: "sub", text: c.textContent.trim() }); continue; }
+      if (c.classList.contains("anl-block")) { walk(c); continue; }
       if (c.classList.contains("tank-block")) {
         const rows = [];
         c.querySelectorAll(".field-group").forEach(fg => {
@@ -71,7 +73,8 @@ function collectPdfBlocks(form) {
       if (c.classList.contains("grid-2") || c.classList.contains("grid-3")) { walk(c); continue; }
       if (c.classList.contains("field-group")) {
         if (c.querySelector("#villkorAnlaggande")) { blocks.push({ type: "villkor" }); continue; }
-        if (c.querySelector("#kontrollList")) { blocks.push({ type: "kontroll" }); continue; }
+        if (c.querySelector("#kontrollList")) { blocks.push({ type: "kontroll", n: 1 }); continue; }
+        if (c.querySelector("#kontrollList2")) { blocks.push({ type: "kontroll", n: 2 }); continue; }
         if (c.querySelector("#sigPad, [name=datum_underskrift], [name=ovriga_kommentarer]")) continue; // kommer under Intygande
         const label = fieldGroupLabel(c);
         if (!label) continue;
@@ -213,14 +216,16 @@ async function buildIntygPdf(onProgress) {
     });
   };
 
-  const kontroll = () => {
-    const list = currentKontrollpunkter();
-    const st = getKontrollState();
-    const m = anlModell(el.anl_fabrikat.value, el.anl_modell.value);
+  const kontroll = (n = 1) => {
+    const list = currentKontrollpunkter(n);
+    const st = getKontrollState(n);
+    const S = ANL_SLOT[n];
+    const m = anlModell(el[S.fab].value, el[S.mod].value);
     sub("Kontrollpunkter enligt installationsanvisningen");
     if (m) {
+      const kalla = document.getElementById(S.kalla).textContent.replace(/^Källa: /, "") || m.kalla;
       doc.setFont("helvetica", "italic"); doc.setFontSize(8); doc.setTextColor(...GREY);
-      doc.splitTextToSize(`Källa: ${m.kalla}`, W - 2 * M).forEach(l => { ensure(4); doc.text(l, M, y + 3); y += 4; });
+      doc.splitTextToSize(`Källa: ${kalla}`, W - 2 * M).forEach(l => { ensure(4); doc.text(l, M, y + 3); y += 4; });
       y += 1;
     }
     list.forEach(k => {
@@ -243,7 +248,7 @@ async function buildIntygPdf(onProgress) {
     else if (b.type === "sub") sub(b.text);
     else if (b.type === "row") row(b.label, b.value);
     else if (b.type === "villkor") villkor();
-    else if (b.type === "kontroll") kontroll();
+    else if (b.type === "kontroll") kontroll(b.n || 1);
   }
 
   // Foton
