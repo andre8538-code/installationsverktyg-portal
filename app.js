@@ -1221,15 +1221,18 @@ async function handleBeslutUpload(input) {
   const form = document.getElementById("certForm");
   setBeslutStatus("Läser beslutet…");
 
-  // Spara en kopia av beslutet, så att det går att visa vilket beslut intyget bygger på
   let saveNote = "";
-  try {
-    await uploadBeslutFile(file);
-  } catch (e) {
-    console.error(e);
-    form.elements.beslut_path.value = "";
-    saveNote = " Beslutet kunde inte sparas (kräver nät) – ladda upp det igen innan intyget markeras klart.";
-  }
+  // Sparar en kopia av beslutet, så att det går att visa vilket beslut intyget bygger på.
+  // Görs först när vi vet att beslutet gäller rätt fastighet.
+  const sparaKopia = async () => {
+    try {
+      await uploadBeslutFile(file);
+    } catch (e) {
+      console.error(e);
+      form.elements.beslut_path.value = "";
+      saveNote = " Beslutet kunde inte sparas (kräver nät) – ladda upp det igen innan intyget markeras klart.";
+    }
+  };
 
   let parsed;
   try {
@@ -1239,21 +1242,53 @@ async function handleBeslutUpload(input) {
     setBeslutStatus(navigator.onLine
       ? "Kunde inte läsa PDF:en. Fyll i numren och bocka i rutan om villkoren för hand."
       : "Inläsningen kräver internet. Fyll i numren för hand, eller ladda upp igen när du har täckning.", true);
+    await sparaKopia();
     form.elements.beslut_filnamn.value = file.name;
     showManualVillkor(true);
     return;
   }
 
   const el = form.elements;
-  // Numren från beslutet skriver alltid över; övriga fält fylls bara om de är tomma
+  // Fastigheten i beslutet måste stämma med intyget – annars skickas fel kombination till kommunen
+  let fastighetFel = false;
+  if (parsed.fastighet && el.fastighetsbeteckning.value && norm(parsed.fastighet) !== norm(el.fastighetsbeteckning.value)) {
+    if (confirm(`Beslutet gäller ${parsed.fastighet}, men intyget har fastigheten ${el.fastighetsbeteckning.value}.\n\n` +
+        `Tryck OK om beslutet är rätt – då byts fastighet, ägare och adresser i intyget till beslutets.\n` +
+        `Tryck Avbryt om du har laddat upp fel beslut.`)) {
+      el.fastighetsbeteckning.value = "";
+    } else {
+      input.value = "";
+      setBeslutStatus(`Fel beslut? ${file.name} gäller ${parsed.fastighet}, inte ${el.fastighetsbeteckning.value}. Ladda upp beslutet för rätt fastighet.`, true);
+      return;
+    }
+  }
+  await sparaKopia();
+  // Ett nytt beslut (annat beslutsnummer än förut) skriver över allt det fyller i.
+  // Laddas samma beslut upp igen fylls bara tomma fält, så egna rättelser ligger kvar.
+  const nyttBeslut = !!parsed.beslutsnr && norm(parsed.beslutsnr) !== norm(el.tillstandsnr.value);
+  const satt = (name, v) => { if (v && el[name] && (nyttBeslut || !el[name].value.trim())) el[name].value = v; };
   if (parsed.arendenr) el.arendenr.value = parsed.arendenr;
   if (parsed.beslutsnr) el.tillstandsnr.value = parsed.beslutsnr;
   if (parsed.beslutsdatum) el.beslutsdatum.value = parsed.beslutsdatum;
-  if (parsed.handlaggare && !el.handlaggare.value) el.handlaggare.value = parsed.handlaggare;
-  if (parsed.kommun && !el.kommun.value) el.kommun.value = parsed.kommun;
-  const epost = parsed.kommun_epost || KOMMUN_EPOST[(el.kommun.value || "").trim().toLowerCase()] || "";
-  if (epost && !el.kommun_epost.value) el.kommun_epost.value = epost;
-  if (parsed.fastighet && !el.fastighetsbeteckning.value) el.fastighetsbeteckning.value = parsed.fastighet;
+  satt("handlaggare", parsed.handlaggare);
+  satt("kommun", parsed.kommun);
+  satt("kommun_epost", parsed.kommun_epost || KOMMUN_EPOST[(parsed.kommun || el.kommun.value || "").trim().toLowerCase()] || "");
+  satt("fastighetsbeteckning", parsed.fastighet);
+
+  // Fastighetsägare och adresser. Adress 1 = där avloppet ligger, Adress 2 = ägarens bostadsadress om den är en annan.
+  const ag = parsed.agare || {}, fa = parsed.fastighetsadress || {};
+  satt("fastighetsagare", ag.namn);
+  if (fa.linje1) {
+    satt("adress1_linje1", fa.linje1); satt("adress1_postnr", fa.postnr); satt("adress1_stad", fa.stad);
+  }
+  const annanBostad = ag.linje1 && (!fa.linje1 || norm(ag.linje1) !== norm(fa.linje1));
+  if (annanBostad) {
+    satt("adress2_linje1", ag.linje1); satt("adress2_postnr", ag.postnr); satt("adress2_stad", ag.stad);
+  }
+  else if (nyttBeslut) {
+    ["adress2_linje1", "adress2_linje2", "adress2_postnr", "adress2_stad"].forEach(n => { if (el[n]) el[n].value = ""; });
+  }
+  const adressSaknas = !el.adress1_linje1.value.trim() || !el.adress1_postnr.value.trim() || !el.adress1_stad.value.trim();
 
   // Behåll redan avbockade villkor om samma beslut laddas upp igen
   const old = getVillkor();
@@ -1274,14 +1309,13 @@ async function handleBeslutUpload(input) {
   const notes = (parsed.varningar || []).filter(w => !/Hittade inga villkor/.test(w));
   const okMsg = `Inläst och sparat: ${file.name}. Ärende ${parsed.arendenr}, beslut ${parsed.beslutsnr}. ` +
     `${nAnl} villkor gäller utförandet${nDrift ? `, ${nDrift} gäller fastighetsägaren` : ""}.`;
+  if (adressSaknas) notes.push(annanBostad && !fa.linje1
+    ? "Fastighetens adress står inte i beslutet – fyll i Adress 1 (där avloppet ligger)."
+    : "Fyll i det som saknas i Adress 1 (postnummer och ort står inte alltid i beslutet).");
   setBeslutStatus((missing.length
     ? `Inläst: ${file.name}. Hittade inte ${missing.join(", ")}. Fyll i det för hand. Känner verktyget inte igen beslutet, skicka det gärna till info@avloppinorr.se så lägger vi till kommunen.`
     : okMsg) + (notes.length ? " " + notes.join(" ") : "") + saveNote,
     missing.length > 0 || !!saveNote);
-  if (parsed.fastighet && el.fastighetsbeteckning.value &&
-      norm(parsed.fastighet) !== norm(el.fastighetsbeteckning.value)) {
-    alert(`Obs! Beslutet gäller ${parsed.fastighet}, men intyget har fastighetsbeteckningen ${el.fastighetsbeteckning.value}. Kontrollera att du har laddat upp rätt beslut.`);
-  }
   renderVillkor();
   updateKommunMail();
 }
