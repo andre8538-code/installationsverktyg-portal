@@ -1,6 +1,6 @@
 # Håller Supabase-projektet vaket (gratisplanen pausar efter ~7 dagars inaktivitet).
-# Nyckeln nedan är den publika publishable-nyckeln — den syns ändå i webbläsaren,
-# och raderna skyddas av RLS (svaret blir en tom lista).
+# Anropar databasfunktionen public.keepalive(), som bara returnerar 1 och inte rör någon data.
+# anon har medvetet INGEN läsrätt på tabellerna – peka inte om pingen mot en tabell.
 name: Supabase keep-alive (installationsverktyg)
 
 on:
@@ -14,8 +14,9 @@ jobs:
     steps:
       - name: Knacka på databasen
         run: |
-          code=$(curl -s -o /dev/null -w "%{http_code}" \
-            "https://sponrpxswqjnkighftbn.supabase.co/rest/v1/organizations?select=id&limit=1" \
-            -H "apikey: sb_publishable_opvB2R1EhjDsLdmjM5HtEA_Eenrt_S3")
+          code=$(curl -s -o /dev/null -w "%{http_code}" -X POST \
+            "https://sponrpxswqjnkighftbn.supabase.co/rest/v1/rpc/keepalive" \
+            -H "apikey: sb_publishable_opvB2R1EhjDsLdmjM5HtEA_Eenrt_S3" \
+            -H "Content-Type: application/json" -d '{}')
           echo "HTTP $code"
           test "$code" = "200"
