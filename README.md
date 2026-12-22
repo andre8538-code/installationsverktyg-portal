@@ -204,10 +204,10 @@ personnummer) och låter kollegor gå med i firman med enbart inbjudningskoden.
 Portalen kan mejla en kopia av intyget till leverantören av anläggningen när entreprenören delar det till kommunen. Mejlet till kommunen går fortfarande från entreprenörens egen e-post. Inget syns i appen förrän en leverantör är aktiv i databasen.
 
 Slå på, i den här ordningen:
-1. Användarvillkor, PUB-avtal och integritetspolicy uppdaterade: leverantören som mottagare och Resend som underbiträde. Befintliga firmor informerade minst 14 dagar i förväg (PUB-avtalet 6.2).
+1. Användarvillkor, PUB-avtal och integritetspolicy uppdaterade: leverantören som mottagare och Resend som underbiträde. Befintliga firmor informerade minst 30 dagar i förväg (villkoren 9.1), eller har godkänt v1.1 skriftligt.
 2. Avsändardomänen verifierad i Resend (SPF, DKIM, DMARC).
 3. `SQL/010_leverantorskopia.sql` körd i Supabase.
-4. Hemligheter i Supabase: `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET`, `INTYG_AVSANDARE` (t.ex. `Utförandeintyg <intyg@dindomän.se>`). Aldrig i repot.
+4. Hemligheter i Supabase: `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET`, `INTYG_AVSANDARE` (t.ex. `Utförandeintyg <info@avloppinorr.se>`). Aldrig i repot.
 5. Funktionerna `skicka-leverantor` och `resend-webhook` publicerade.
 6. Webhook i Resend mot `/functions/v1/resend-webhook` för `email.sent`, `email.delivered`, `email.delivery_delayed`, `email.bounced`, `email.failed`, `email.suppressed`.
 7. Test till egen adress, sedan leverantören inlagd med `aktiv = true`.
