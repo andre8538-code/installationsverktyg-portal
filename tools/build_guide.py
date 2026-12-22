@@ -27,7 +27,7 @@ small = ParagraphStyle("s", parent=body, fontSize=9, leading=12.6)
 
 out = sys.argv[1] if len(sys.argv) > 1 else "kom-igang.pdf"
 c = canvas.Canvas(out, pagesize=A4)
-c.setTitle("Kom igång-guide – Installationsintyg")
+c.setTitle("Kom igång-guide – Utförandeintyg")
 
 
 def header(first):
@@ -36,7 +36,7 @@ def header(first):
     c.setFillColorRGB(*GOLD); c.rect(0, H - h - 3, W, 3, stroke=0, fill=1)
     if first:
         c.setFont("Fira-SemiBold", 8.5); c.setFillColorRGB(*GOLD)
-        c.drawString(M, H - 38, "I N S T A L L A T I O N S I N T Y G")
+        c.drawString(M, H - 38, "U T F Ö R A N D E I N T Y G")
         c.setFont("Fira-Bold", 25); c.setFillColorRGB(1, 1, 1)
         c.drawString(M, H - 70, "Kom igång-guide")
         c.setFont("Fira-Light", 10); c.setFillColorRGB(0.8, 0.84, 0.9)
@@ -50,7 +50,7 @@ def header(first):
 def footer(page):
     c.setStrokeColorRGB(*CREAMLINE); c.setLineWidth(0.6); c.line(M, 40, W - M, 40)
     c.setFont("Fira", 7.5); c.setFillColorRGB(*MUTED)
-    c.drawString(M, 28, "Installationsintyg · Avloppskonsult André Öhman · installationsverktyg.netlify.app")
+    c.drawString(M, 28, "Utförandeintyg · Avloppskonsult André Öhman · installationsverktyg.netlify.app")
     c.drawRightString(W - M, 28, f"Sida {page}")
 
 
@@ -124,7 +124,8 @@ for i, t in [(7, "Skriv under och tryck <b>Spara och markera klar</b>. Saknas n�
                  "Vill du fortsätta senare: <b>Spara utkast</b>."),
              (8, "Skicka till kommunen längst ner: tryck <b>Skapa PDF</b> och sedan <b>Dela till mejl</b>. PDF:en följer med som bilaga "
                  "med ärendemening och text ifyllda. Kommunens adress ligger i urklipp om den inte redan står i Till-fältet. "
-                 "Skicka från din egen e-post, så kommer kommunens svar till dig.")]:
+                 "Skicka från din egen e-post, så kommer kommunens svar till dig. "
+                 "Skicka även intyget till leverantören av avloppsanläggningen – det kan vara ett krav för garantin.")]:
     y = step(i, t, y)
 y -= 4
 print("sida 1 lägsta y:", round(y))

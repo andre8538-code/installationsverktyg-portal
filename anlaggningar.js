@@ -101,7 +101,6 @@ const ANL_FABRIKAT = [
           { id: "cp_stos", text: "Stosens tätningar korrekt monterade; teleskopet i nivå med markytan och omfyllt med 8/16", cond: false },
           { id: "cp_lock", text: "Locket förseglat och skruven så hårt åtdragen att ett barn inte kan öppna", cond: false },
           { id: "cp_uppstart", text: "Reningsverket driftsatt med el av entreprenören", cond: false },
-          { id: "cp_intyg", text: "Entreprenörsintyg skickat till Conclean", cond: false },
         ],
       })),
     ],
@@ -124,7 +123,7 @@ const ANL_FABRIKAT = [
           { id: "bf_trafik", text: "Fordonstrafik hålls minst 2,5 m från reningsverket", cond: false },
           { id: "bf_ventilation", text: "Ventilationen kontrollerad med rökpatron – rök syns vid takavluftningen", cond: false },
           { id: "bf_test", text: "Testkörning utförd: luftpump, pumpar, doserpump och larmlampa aktiverade", cond: false },
-          { id: "bf_intyg", text: "Installationsintyg skickat till Kingspan BAGA; fastighetsägaren informerad om serviceavtal", cond: false },
+          { id: "bf_intyg", text: "Fastighetsägaren informerad om serviceavtal", cond: false },
         ],
       },
       {
@@ -138,7 +137,6 @@ const ANL_FABRIKAT = [
           { id: "bd_el", text: "El ansluten enligt anvisningen av behörig elinstallatör", cond: false },
           { id: "bd_ventilation", text: "Ventilationen kontrollerad", cond: false },
           { id: "bd_test", text: "Testkörning utförd och larm kontrollerat", cond: false },
-          { id: "bd_intyg", text: "Installationsintyg skickat till Kingspan BAGA", cond: false },
         ],
       },
       ...[["1", "1 hushåll", 1670], ["2", "2 hushåll", 1570], ["3-6", "3–6 hushåll", 1800]].map(([k, lbl, maxd]) => ({
@@ -156,7 +154,6 @@ const ANL_FABRIKAT = [
           { id: "ez_el", text: "Kabelrör och strömförsörjning fram till automatikskåpet; skåpet fixerat", cond: false },
           { id: "ez_ventilation", text: "Ventilationen kontrollerad", cond: false },
           { id: "ez_test", text: "Testkörning utförd; fastighetsägaren informerad om flockningsmedel", cond: false },
-          { id: "ez_intyg", text: "Installationsintyg skickat till Kingspan BAGA", cond: false },
         ],
       })),
       {

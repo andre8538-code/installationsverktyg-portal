@@ -605,7 +605,7 @@ async function loadOrgMembers() {
 }
 
 function inviteText() {
-  return `Gå med i ${currentOrg.name} i Installationsintyg:\n` +
+  return `Gå med i ${currentOrg.name} i Utförandeintyg:\n` +
     `${location.origin}\n\n` +
     `Skapa konto → Gå med i firma\n` +
     `Inbjudningskod: ${currentOrg.invite_code}`;
