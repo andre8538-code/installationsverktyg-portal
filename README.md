@@ -198,3 +198,18 @@ personnummer) och låter kollegor gå med i firman med enbart inbjudningskoden.
 - **007** lägger till `organizations.disabled` och funktionerna `admin_orgs`, `admin_set_org_disabled`, `admin_remove_user` och `my_org_disabled`. Bara konton med `is_global_admin` kommer åt dem.
 - **008** låser behörighetskolumnerna: appen får bara ändra namn, telefon och e-post i profilen samt inbjudningskod och firmauppgifter i firman.
 - Adminkontot är ett separat konto utan firma. Registrera det i appen, skapa ingen firma, och kör sedan SQL-raden längst ned i `SQL/007_admin.sql`.
+
+## Kopia till leverantören (avstängd tills vidare)
+
+Portalen kan mejla en kopia av intyget till leverantören av anläggningen när entreprenören delar det till kommunen. Mejlet till kommunen går fortfarande från entreprenörens egen e-post. Inget syns i appen förrän en leverantör är aktiv i databasen.
+
+Slå på, i den här ordningen:
+1. Användarvillkor, PUB-avtal och integritetspolicy uppdaterade: leverantören som mottagare och Resend som underbiträde. Befintliga firmor informerade minst 14 dagar i förväg (PUB-avtalet 6.2).
+2. Avsändardomänen verifierad i Resend (SPF, DKIM, DMARC).
+3. `SQL/010_leverantorskopia.sql` körd i Supabase.
+4. Hemligheter i Supabase: `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET`, `INTYG_AVSANDARE` (t.ex. `Utförandeintyg <intyg@dindomän.se>`). Aldrig i repot.
+5. Funktionerna `skicka-leverantor` och `resend-webhook` publicerade.
+6. Webhook i Resend mot `/functions/v1/resend-webhook` för `email.sent`, `email.delivered`, `email.delivery_delayed`, `email.bounced`, `email.failed`, `email.suppressed`.
+7. Test till egen adress, sedan leverantören inlagd med `aktiv = true`.
+
+"Levererat" betyder att mottagarens server tog emot mejlet, inte att någon har läst det.

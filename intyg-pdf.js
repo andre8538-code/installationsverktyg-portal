@@ -361,11 +361,13 @@ async function onSharePdf() {
   // Mottagaren kan inte fyllas i via delning, så lägg den i urklipp
   if (to && navigator.clipboard) { try { await navigator.clipboard.writeText(to); } catch {} }
 
-  const data = { files: [generatedPdf.file], title: subject, text: body };
+  const pdf = generatedPdf.file;
+  const data = { files: [pdf], title: subject, text: body };
   if (navigator.canShare && navigator.canShare({ files: data.files })) {
     try {
       await navigator.share(data);
       setPdfStatus(to ? `Delad. Mottagaren ${to} ligger i urklipp om den inte redan står i Till-fältet.` : "Delad.");
+      await skickaTillLeverantorer(pdf);
     } catch (e) {
       if (e.name !== "AbortError") setPdfStatus("Delningen misslyckades: " + e.message, true);
     }
@@ -375,5 +377,6 @@ async function onSharePdf() {
     updateKommunMail();
     location.href = document.getElementById("btnMailKommun").href;
     setPdfStatus("PDF:en är nedladdad. Bifoga den i mejlet som öppnades.");
+    await skickaTillLeverantorer(pdf);
   }
 }

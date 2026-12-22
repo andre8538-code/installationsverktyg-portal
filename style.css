@@ -724,3 +724,8 @@ input.computed { background: #f3f5f8; color: #1a2a44; }
 .kontroll-note.varning { color: #9a6a00; font-weight: 600; }
 .kontroll-note.fel { color: var(--danger); font-weight: 600; }
 .kontroll-na input:disabled + * , .kontroll-na input:disabled { opacity: 0.4; }
+
+/* Kopia till leverantören */
+.lev-rad { display:flex; gap:0.6rem; align-items:flex-start; margin:0.8rem 0 0.2rem; font-size:13px; cursor:pointer; }
+.lev-rad input { width:auto; margin-top:0.2rem; flex-shrink:0; }
+.lev-fel { color:var(--danger) !important; }
