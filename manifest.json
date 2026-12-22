@@ -1,6 +1,6 @@
 {
-  "name": "Installationsintyg-portal",
-  "short_name": "Installationsintyg",
+  "name": "Utförandeintyg",
+  "short_name": "Utförandeintyg",
   "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#0f1117",
