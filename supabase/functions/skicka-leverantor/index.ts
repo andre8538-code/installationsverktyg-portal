@@ -2,7 +2,7 @@
 // Mottagaren hämtas alltid ur databasen, aldrig från anropet, så att funktionen
 // inte kan användas för att mejla valfri adress.
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { encodeBase64 } from "jsr:@std/encoding@1/base64";
+import { Buffer } from "node:buffer";
 import { arPdf, byggMejl, fabrikatIIntyg, MAX_FORSOK, MAX_PDF, MAX_PER_DYGN } from "../_shared/logik.js";
 
 const URL_ = Deno.env.get("SUPABASE_URL")!;
@@ -70,7 +70,7 @@ Deno.serve(async (req) => {
         body: JSON.stringify({
           from: Deno.env.get("INTYG_AVSANDARE"), to: [lev.epost], reply_to: user.email,
           subject: mejl.subject, text: mejl.text,
-          attachments: [{ filename: mejl.filnamn, content: encodeBase64(bytes) }],
+          attachments: [{ filename: mejl.filnamn, content: Buffer.from(bytes).toString("base64") }],
           tags: [{ name: "utskick_id", value: rad.id }],
         }),
       });
