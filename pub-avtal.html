@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Personuppgiftsbiträdesavtal – Installationsintyg</title>
+<title>Personuppgiftsbiträdesavtal – Utförandeintyg</title>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="legal.css">
 </head>
@@ -11,8 +11,10 @@
 <div class="wrapper policy">
   <header class="page-header">
     <h1>Personuppgiftsbiträdesavtal (PUB-avtal)</h1>
-    <p>För molntjänsten Installationsintyg (GDPR artikel 28) · Version v1.0_2026-12-15</p>
+    <p>För molntjänsten Utförandeintyg (GDPR artikel 28) · Version v1.1_2027-02-01</p>
   </header>
+
+  <div class="box"><p>Version 1.1 gäller direkt för firmor som skapas efter att den publicerats. För firmor som godkänt version 1.0 gäller den från 2027-02-01, och till dess gäller <a href="arkiv/pub-avtal-v1.0.html">version 1.0</a>.</p></div>
 
   <h2>1. Parter</h2>
   <table>
@@ -22,7 +24,7 @@
   </table>
 
   <h2>2. Bakgrund och syfte</h2>
-  <p>2.1 Parterna har ingått avtal om tillhandahållande av det digitala verktyget Installationsintyg enligt <a href="anvandarvillkor.html">Användarvillkoren</a> (”Huvudavtalet”), där Kunden och dess användare (administratör samt upp till fem användare per konto) skapar, lagrar och hanterar digitala installationsintyg.</p>
+  <p>2.1 Parterna har ingått avtal om tillhandahållande av det digitala verktyget Utförandeintyg enligt <a href="anvandarvillkor.html">Användarvillkoren</a> (”Huvudavtalet”), där Kunden och dess användare (administratör samt upp till fem användare per konto) skapar, lagrar och hanterar digitala utförandeintyg.</p>
   <p>2.2 Vid fullgörandet av Huvudavtalet behandlar Leverantören personuppgifter för Kundens räkning. Detta Avtal reglerar Leverantörens skyldigheter i enlighet med artikel 28 i Europaparlamentets och rådets förordning (EU) 2016/679 (”GDPR”).</p>
 
   <h2>3. Behandling och instruktioner</h2>
@@ -62,17 +64,18 @@
   <h2>Bilaga 1 – Instruktion om behandling av personuppgifter</h2>
   <table>
     <tr><th>Område</th><th>Beskrivning</th></tr>
-    <tr><td>Föremål och ändamål</td><td>Tillhandahållande av molnbaserat verktyg där Kunden skapar, lagrar, visar och administrerar digitala installationsintyg med tillhörande bilder, signaturer och positionsdata för avloppsanläggningar.</td></tr>
-    <tr><td>Behandlingens art</td><td>Insamling, lagring, strukturering, visning, säkerhetskopiering och radering av uppgifter i verktygets databas och fillagring, samt tillfällig lagring på användarens enhet vid användning utan internetanslutning.</td></tr>
+    <tr><td>Föremål och ändamål</td><td>Tillhandahållande av molnbaserat verktyg där Kunden skapar, lagrar, visar och administrerar digitala utförandeintyg med tillhörande bilder, signaturer och positionsdata för avloppsanläggningar.</td></tr>
+    <tr><td>Behandlingens art</td><td>Insamling, lagring, strukturering, visning, säkerhetskopiering och radering av uppgifter i verktygets databas och fillagring, tillfällig lagring på användarens enhet vid användning utan internetanslutning, samt utskick via e-post av en kopia av intyget till tillverkaren eller leverantören av avloppsanläggningen. Kopian skickas bara när Kundens användare delar intyget eller trycker på knappen för kopian med rutan ikryssad.</td></tr>
     <tr><td>Kategorier av personuppgifter</td><td>
       • Användaruppgifter (namn, e-postadress, roll/behörighet för administratör och upp till 5 användare per konto).<br>
       • Uppgifter i intygen: fastighetsägares namn, telefon, e-post, adress och fakturaadress, fastighetsbeteckning, handläggare, samt signaturer.<br>
       • Bildmaterial (foton från installationen där personer, registreringsskyltar eller identifierbar egendom kan förekomma, samt eventuella metadata).<br>
-      • Platsdata (GPS-position för anläggningen, som kan kopplas till fastighet och fastighetsägare).</td></tr>
+      • Platsdata (GPS-position för anläggningen, som kan kopplas till fastighet och fastighetsägare).<br>
+      • Uppgifter om utskick (mottagare, avsändande användares e-postadress, tidpunkt och leveransstatus).</td></tr>
     <tr><td>Kategorier av registrerade</td><td>
       • Kundens anställda och behöriga användare av verktyget.<br>
       • Fastighetsägare, kontaktpersoner och andra personer som förekommer i intygen eller på uppladdade bilder.</td></tr>
-    <tr><td>Varaktighet</td><td>Så länge Kunden har ett aktivt konto. Kunden kan själv radera enskilda intyg och bilder. Vid avslut av konto raderas uppgifterna inom 30 dagar.</td></tr>
+    <tr><td>Varaktighet</td><td>Så länge Kunden har ett aktivt konto. Kunden kan själv radera enskilda intyg och bilder. Vid avslut av konto raderas uppgifterna inom 30 dagar. Skickade e-postmeddelanden, inklusive det bifogade intyget, finns kvar hos Resend i upp till 30 dagar. Kopior som mottagaren har fått omfattas inte av raderingen.</td></tr>
     <tr><td>Särskilda säkerhetskrav</td><td>Krypterad kommunikation (TLS), isolering av kunddata mellan kundkonton, lösenordsskyddad inloggning och regelbunden säkerhetskopiering.</td></tr>
   </table>
 
@@ -81,9 +84,10 @@
     <tr><th>Underbiträde</th><th>Tjänst</th><th>Plats</th><th>Överföringsmekanism</th></tr>
     <tr><td>Supabase Inc.</td><td>Databas, autentisering (inklusive inloggningsmejl) och lagring av intyg och bilder</td><td>EU (Frankfurt) samt USA för support/administration</td><td>EU-kommissionens standardavtalsklausuler (SCC)</td></tr>
     <tr><td>Netlify, Inc.</td><td>Hosting av webbapplikationen och trafikhantering (CDN)</td><td>Globalt CDN (EU/EES och USA)</td><td>EU-US Data Privacy Framework (DPF) och SCC</td></tr>
+    <tr><td>Plus Five Five, Inc. (Resend)</td><td>Utskick via e-post av kopia av intyg till anläggningens tillverkare eller leverantör, samt leveransbesked</td><td>Utskick från EU (Irland), lagring i USA</td><td>EU-US Data Privacy Framework (DPF) och SCC</td></tr>
   </table>
 
-  <p class="foot">Installationsintyg · Avlopp i Norr · <a href="anvandarvillkor.html">Användarvillkor</a> · <a href="integritetspolicy.html">Integritetspolicy</a> · <a href="./">Till portalen</a></p>
+  <p class="foot">Utförandeintyg · Avlopp i Norr · <a href="arkiv/pub-avtal-v1.0.html">Version 1.0</a> · <a href="anvandarvillkor.html">Användarvillkor</a> · <a href="integritetspolicy.html">Integritetspolicy</a> · <a href="./">Till portalen</a></p>
 </div>
 </body>
 </html>

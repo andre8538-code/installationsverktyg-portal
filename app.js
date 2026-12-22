@@ -517,8 +517,8 @@ function renderCertificateList(list) {
 
 let currentOrg = null;
 const MAX_USERS = 6;
-const TERMS_VERSION = "v1.0_2026-12-15";
-const DPA_VERSION = "v1.0_2026-12-15";
+const TERMS_VERSION = "v1.1_2027-02-01";
+const DPA_VERSION = "v1.1_2027-02-01";
 
 async function openOrgView() {
   if (!navigator.onLine) {
