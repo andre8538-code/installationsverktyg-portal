@@ -124,7 +124,8 @@ for i, t in [(7, "Skriv under och tryck <b>Spara och markera klar</b>. Saknas n�
                  "Vill du fortsätta senare: <b>Spara utkast</b>."),
              (8, "Skicka till kommunen längst ner: tryck <b>Skapa PDF</b> och sedan <b>Dela till mejl</b>. PDF:en följer med som bilaga "
                  "med ärendemening och text ifyllda. Kommunens adress ligger i urklipp om den inte redan står i Till-fältet. "
-                 "Skicka från din egen e-post, så kommer kommunens svar till dig.")]:
+                 "Skicka från din egen e-post, så kommer kommunens svar till dig. "
+                 "Skicka gärna intyget även till leverantören av avloppsanläggningen.")]:
     y = step(i, t, y)
 y -= 4
 print("sida 1 lägsta y:", round(y))
