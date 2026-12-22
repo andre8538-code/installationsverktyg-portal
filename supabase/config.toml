@@ -1,0 +1,7 @@
+# Båda funktionerna kontrollerar behörigheten själva:
+# skicka-leverantor via användarens inloggning, resend-webhook via Resends signatur.
+[functions.skicka-leverantor]
+verify_jwt = false
+
+[functions.resend-webhook]
+verify_jwt = false

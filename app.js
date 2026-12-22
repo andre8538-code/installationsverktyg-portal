@@ -207,6 +207,7 @@ function wireStaticButtons() {
   document.getElementById("beslutFile").onchange = (e) => handleBeslutUpload(e.target);
   document.getElementById("btnCreatePdf").onclick = onCreatePdf;
   wireAnlaggning();
+  wireLeverantorer();
   wireBaddOchGv();
   wireTypMark();
   document.getElementById("beslutView").onclick = openSavedBeslut;
@@ -1077,6 +1078,9 @@ async function openEditor(id, clientId) {
   renderVillkor();
   updateKommunMail();
   resetGeneratedPdf();
+  document.getElementById("levLista").innerHTML = "";
+  document.getElementById("levStatus").textContent = "";
+  uppdateraLeverantorer();
   renderPhotoThumbnails();
   showView("editor");
   // Nu syns rutan och har en storlek: ge canvasen rätt mått och rita sparad signatur

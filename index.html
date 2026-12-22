@@ -1220,6 +1220,12 @@
       <button type="button" class="primary-btn mail-btn disabled" id="btnSharePdf" style="margin-top:0;">📧 Dela till mejl</button>
     </div>
     <p class="hint no-print" id="pdfStatus"></p>
+    <div class="no-print hidden" id="levWrap">
+      <div id="levLista"></div>
+      <p class="hint">Kopian skickas när du trycker på Dela till mejl. Bocka ur rutan om leverantören inte ska ha intyget.</p>
+      <button type="button" class="secondary-btn" id="btnLevSkicka">Skicka bara kopian till leverantören</button>
+      <p class="hint" id="levStatus" role="status"></p>
+    </div>
     <p class="hint no-print">
       <a href="#" id="pdfDownload" class="hidden">Ladda ner PDF:en</a>
       <a href="#" id="btnMailKommun" class="mail-link disabled">Öppna bara mejlet (bifoga PDF:en själv)</a>
@@ -1237,6 +1243,7 @@
 <script src="anlaggningar.js"></script>
 <script src="beslut-parser.js"></script>
 <script src="intyg-pdf.js"></script>
+<script src="leverantorskopia.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
