@@ -1258,7 +1258,8 @@ function fillEfter(n, value) {
 function refreshAnlSelects(keepModell, n = 1) {
   const S = ANL_SLOT[n], el = _el();
   const typ = el[S.typ].value;
-  const fabs = ANL_FABRIKAT.filter(f => !typ || f.typer.includes(typ));
+  const fabs = ANL_FABRIKAT.filter(f => !typ || f.typer.includes(typ))
+    .sort((a, b) => (a.key === "annat") - (b.key === "annat") || a.label.localeCompare(b.label, "sv"));
   fillSelect(el[S.fab], fabs, "Välj fabrikat…", el[S.fab].value);
   const mods = anlModellerFor(el[S.fab].value, typ);
   fillSelect(el[S.mod], mods, el[S.fab].value ? "Välj modell…" : "Välj fabrikat först", keepModell || el[S.mod].value);
@@ -1362,7 +1363,8 @@ function currentKontrollpunkter(n = 1) {
   const efter = efterVal && ![EFTER_INGEN, EFTER_GEMENSAM, "Utsläpp direkt till dike"].includes(efterVal) ? KONTROLL_EFTERSTEG : [];
   // Sluten tank: allmänna punkter om modellen inte har egna för sluten tank
   const egna = typ === "sluten" ? (m.typ === "sluten" ? [...KONTROLL_SLUTEN_BAS, ...m.kontroll] : KONTROLL_SLUTEN) : m.kontroll;
-  return [...KONTROLL_GEMENSAM, ...egna, ...efter];
+  const gemensam = KONTROLL_GEMENSAM.filter(k => !(m.utan || []).includes(k.id));
+  return [...gemensam, ...egna, ...efter];
 }
 
 // ---------- Förankring: får inte vara "Ej aktuellt" när grundvattnet kan nå tanken ----------

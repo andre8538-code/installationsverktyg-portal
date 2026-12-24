@@ -73,3 +73,31 @@ test("beslut läses in och Conclean ger kontrollpunkter", async () => {
   assert.deepEqual(fel, []);
   await ctx.close();
 });
+
+test("alla modeller går att välja i formuläret och får sina kontrollpunkter", async () => {
+  const { page, fel, ctx } = await oppnaApp();
+  const r = await page.evaluate(() => {
+    const el = document.getElementById("certForm").elements, ut = [];
+    restoreAnlaggning(document.getElementById("certForm"), {});
+    const valj = (n, v) => { el[n].value = v; el[n].dispatchEvent(new Event("change", { bubbles: true })); };
+    let antal = 0;
+    for (const f of ANL_FABRIKAT) for (const m of f.modeller) {
+      antal++;
+      const typ = m.typ || f.typer[0];
+      valj("anl_typ", typ); valj("anl_fabrikat", f.key); valj("anl_modell", m.key);
+      if (el.anl_modell.value !== m.key) { ut.push("går inte att välja: " + m.key); continue; }
+      const id = currentKontrollpunkter(1).map((k) => k.id);
+      if (!m.kontroll.every((k) => id.includes(k.id)) && typ !== "sluten") ut.push("punkter saknas: " + m.key);
+      if ((m.utan || []).some((u) => id.includes(u))) ut.push("fel gemensam punkt: " + m.key);
+    }
+    valj("anl_typ", "mrv");
+    const namn = [...el.anl_fabrikat.options].filter((o) => o.value).map((o) => o.value);
+    return { ut, antal, sist: namn.at(-1), forst: namn[0] };
+  });
+  assert.deepEqual(r.ut, []);
+  assert.ok(r.antal > 50, "antal modeller: " + r.antal);
+  assert.equal(r.sist, "annat");
+  assert.equal(r.forst, "asio");
+  assert.deepEqual(fel, []);
+  await ctx.close();
+});
