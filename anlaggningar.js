@@ -59,6 +59,13 @@ const KONTROLL_EFTERSTEG = [
   { id: "e_luftning", text: "Luftningsrör med huv monterade på spridarrören", cond: true },
 ];
 
+// Klaro: samma krav oavsett tankmaterial
+const KLARO_GEMENSAMT = [
+  { id: "kl_luft", text: "Fri naturlig ventilation; inga vakuumventiler och inget vattenlås på markledningen", cond: false },
+  { id: "kl_skap", text: "Styrskåpets ventilation är fri, uteskåp minst 10 cm från vägg; luftslangar högst 20 m", cond: false },
+  { id: "kl_el", text: "Säkring 10 A, kabeln i eget skyddsrör, utfört av elektriker", cond: false },
+];
+
 const ANL_FABRIKAT = [
   // ------------------------------------------------------------------
   {
@@ -450,6 +457,335 @@ const ANL_FABRIKAT = [
           { id: "vpi_luft", text: "Tilloppsledningen har fall mot tanken och tanken luftas via husets luftning över tak", cond: false },
         ],
       },
+    ],
+  },
+  // ------------------------------------------------------------------
+  // Fabrikaten nedan: punkterna lästa ur respektive anvisning 2026-12-25.
+  // Drift- och skötselkrav är inte med, de gäller fastighetsägaren.
+  // `utan` = gemensamma punkter som inte passar produkten.
+  // ------------------------------------------------------------------
+  {
+    key: "august", label: "August", typer: ["mrv"],
+    modeller: [
+      {
+        key: "august_at", label: "August minireningsverk (AT-serien)",
+        kalla: "August Sverige, Grävningsinstruktioner (odaterad)",
+        fakta: "Inte samma verk som Aquatec AT-8 · anvisningen anger inga djup eller fraktioner – fråga August vid osäkerhet",
+        kontroll: [
+          { id: "au_bad", text: "Singel i botten, avplanad; verket med förstärkt bottenplatta ställt på singeln", cond: false },
+          { id: "au_dran", text: "Dränering under verket eller så lågt som möjligt", cond: false },
+          { id: "au_vatten", text: "Alla kamrar fyllda med vatten upp till utloppsröret innan singeln fylldes runt verket", cond: false },
+          { id: "au_fyllnad", text: "Locket på under fyllningen; singel jämnt runt verket och jordmassor utanför singeln", cond: false },
+          { id: "au_ror", text: "Rören anslutna före full återfyllning, med 2 % självfall och packade massor under", cond: false },
+          { id: "au_el", text: "Elkabeln lagd med lite slack utanför verket", cond: false },
+        ],
+      },
+    ],
+  },
+  // ------------------------------------------------------------------
+  {
+    key: "avalon", label: "Avalon", typer: ["mrv"],
+    modeller: [
+      {
+        key: "avalon_5", label: "Avalon 5 (SBR)",
+        kalla: "Avalon, Installationsmanual Avalon 5 (2021, dok. O-OSA-0704)",
+        fakta: "Inlopp upp till 1 350 mm under mark, 1 350–2 300 mm med förhöjningspaket · anvisningen anger ingen grundvattengräns – fråga Avalon vid högt grundvatten",
+        kontroll: [
+          { id: "av_schakt", text: "Schaktet 750 mm under inkommande avlopps vattengång; botten av installationsgrus eller bergkross, packad och vågrät", cond: false },
+          { id: "av_djup", text: "Inloppet högst 1 350 mm under mark, eller högst 2 300 mm med förhöjningspaket", cond: false },
+          { id: "av_fyllnad", text: "Återfyllning i lager om ca 15 cm, varje lager packat; stenar över 2 cm borta från väggarna", cond: false },
+          { id: "av_vatten", text: "Pumpbrunn och processtank fyllda med vatten för tyngd", cond: false },
+          { id: "av_inror", text: "Bara ett inkommande rör till pumpbrunnen, Ø 110 mm, kapat i 45° med längsta sidan uppåt", cond: false },
+          { id: "av_insp", text: "Inspektionsrör högst 10 m från byggnaden", cond: false },
+          { id: "av_brad", text: "Bräddavlopp med backventil, vattengången minst 200 mm lägre än fastighetens lägsta avloppspunkt", cond: false },
+          { id: "av_kulle", text: "Marken över anläggningen minst 300 mm över omgivande mark", cond: false },
+          { id: "av_el", text: "El ansluten av behörig elektriker; kabeln har utrymme för sättningar", cond: false },
+          { id: "av_test", text: "Pumpar och luftning provade; locken fästa med sprintar", cond: false },
+        ],
+      },
+    ],
+  },
+  // ------------------------------------------------------------------
+  {
+    key: "biokube", label: "BioKube", typer: ["mrv"],
+    modeller: [
+      {
+        key: "biokube_pluto_kombi_5", label: "BioKube Pluto Kombi 5 PE",
+        kalla: "BioKube, Installationsvägledning Pluto Kombi (2024-10-01)",
+        fakta: "Locket ca 200 mm över mark · behöver normalt ingen extra förankring, kontakta BioKube vid extrema förhållanden · säkring 10/13 A",
+        kontroll: [
+          { id: "bk_bad", text: "Minst 100 mm rörgrus i botten, packat till 98 %", cond: false },
+          { id: "bk_vatten", text: "Tanken fylld med vatten innan återfyllningen", cond: false },
+          { id: "bk_fyllnad", text: "Återfyllt med rörgrus 2–8 mm (mindre än 10 % på 8–16 mm), vattnat för varje 20 cm – ingen tung markvibrator", cond: false },
+          { id: "bk_djup", text: "Översta kragen sticker upp 200 mm över marknivån", cond: false },
+          { id: "bk_frost", text: "Rör grundare än 70 cm under mark isolerade", cond: true },
+          { id: "bk_luft", text: "Öppen luftning över yttertaket, ingen vakuumventil; teknikboxens ventilation fri", cond: false },
+          { id: "bk_trafik", text: "Ingen tung trafik närmare än 2 m, annars avlastningsmur", cond: false },
+          { id: "bk_forankring", text: "Extremt högt grundvatten – BioKube kontaktad och verket förankrat enligt deras besked", cond: true },
+          { id: "bk_el", text: "230 V på egen grupp med automatsäkring och jordfelsskydd, utförd av elektriker", cond: false },
+          { id: "bk_test", text: "Slamavskiljare och verk vattenfyllda; testfunktionen körd utan larm", cond: false },
+        ],
+      },
+    ],
+  },
+  // ------------------------------------------------------------------
+  {
+    key: "biolan", label: "Biolan", typer: ["annat"],
+    modeller: [
+      {
+        key: "biolan_70", label: "Biolan Gråvattenfilter 70 (bara BDT)",
+        utan: ["g_inlopp", "g_lock", "g_tomning"],
+        kalla: "Biolan, Bruksanvisning Gråvattenfilter 70 (11/2012)",
+        fakta: "Bara BDT-vatten · står på markytan · in- och utlopp Ø 75 mm, 530 mm höjdskillnad",
+        kontroll: [
+          { id: "bn_bdt", text: "Bara bad-, disk- och tvättvatten anslutet – inget WC-, regn- eller dräneringsvatten", cond: false },
+          { id: "bn_underlag", text: "Filtret står vågrätt på jämnt, bärande och tjälfritt underlag (grus, makadam eller betong)", cond: false },
+          { id: "bn_plats", text: "Vatten blir inte stående på platsen; minst 1 m fritt framför filtret", cond: false },
+          { id: "bn_fall", text: "Inkommande ledning Ø 75 mm med minst 1–1,5 % fall och 80 cm raksträcka före fördelningen", cond: false },
+          { id: "bn_utlopp", text: "Utloppet rinner fritt även vid höga vattennivåer", cond: false },
+          { id: "bn_pump", text: "Pumpning – högst 20 liter per gång och minst 10 minuter mellan gångerna", cond: true },
+          { id: "bn_vinter", text: "Används vintertid – Biolans värmekabel monterad eller filtret i utrymme över 0 °C", cond: true },
+          { id: "bn_material", text: "Filtermaterialets plastpåsar borttagna; materialet luftat, jämnt utspritt och draget ca 5 cm från V-öppningarna", cond: false },
+          { id: "bn_luft", text: "Luftventilerna är inte övertäckta", cond: false },
+        ],
+      },
+    ],
+  },
+  // ------------------------------------------------------------------
+  {
+    key: "biovac", label: "Biovac", typer: ["mrv"],
+    modeller: [
+      {
+        key: "biovac_dynamic_2", label: "Biovac Dynamic 2", gv_max_mm: 1000,
+        kalla: "Biovac, Nedläggningsanvisningar Dynamic 2 (ritning rev. 2022-05-30)",
+        fakta: "Högst 100 cm täckning över tanktoppen (högst 50 cm förlängd hals) · grundvattnet högst 100 cm över botten · Biovacs tekniker driftsätter",
+        kontroll: [
+          { id: "bv_schakt", text: "Schaktet minst 50 cm bredare än tanken; fiberduk mot väggarna vid lös jord, lera eller silt", cond: false },
+          { id: "bv_bad", text: "20 cm makadam 8–16 mm i botten, vågrät och vibrerad", cond: false },
+          { id: "bv_fyllnad", text: "Makadam 8–16 mm i lager om ca 30 cm till 20 cm under övre brunnen, väl packat under nedre kvartscirkeln", cond: false },
+          { id: "bv_djup", text: "Locket 10–15 cm över marken; högst 100 cm täckning över tanktoppen", cond: false },
+          { id: "bv_vatten", text: "Alla kammare fyllda med vatten efter återfyllningen", cond: false },
+          { id: "bv_gv", text: "Grundvattnet sänkt till minst 20 cm under gropbotten under arbetet", cond: true },
+          { id: "bv_forankring", text: "Överfyllningen räcker inte mot lyftkraften – förankrad i armerade balkar eller plattor med minst 20 cm fyllning emellan", cond: true },
+          { id: "bv_slam", text: "Högst 30 m från vägen och högst 5 m under vägens nivå", cond: false },
+          { id: "bv_trafik", text: "Ingen fordonstrafik över anläggningen", cond: false },
+          { id: "bv_el", text: "Egen krets med överspänningsskydd och jordfelsbrytare; 3G2,5 mm² och larmkabel i 50 mm kabelrör, utfört av elektriker", cond: false },
+          { id: "bv_start", text: "Biovacs servicetekniker har satt styrskåpet och driftsatt verket", cond: false },
+        ],
+      },
+    ],
+  },
+  // ------------------------------------------------------------------
+  {
+    key: "dulnik", label: "Dulnik", typer: ["sla"],
+    modeller: [
+      ...["3", "5"].map(v => ({
+        key: `dulnik_3k_${v}`, label: `Dulnik trekammarbrunn ${v} m³`, gv_max_mm: 750,
+        kalla: "Dulnik, Manual trekammarbrunn (Markgrossen, filnamn 161025)",
+        fakta: "Högst 120 cm från mark till tankens ovankant · högst 3 halsar, 120 cm totalt · grundvattnet högst 75 cm över botten · fyll i Dulniks installationsprotokoll, det behövs för garantin",
+        kontroll: [
+          { id: "du_bad", text: "Minst 20 cm stenmjöl eller makadam 8/16 (eller finare) i botten, avvägt och packat med ca 5 överfarter", cond: false },
+          { id: "du_duk", text: "Fiberduk minst klass N2 från markytan till schaktbotten och över tanken", cond: false },
+          { id: "du_schakt", text: "Minst 40 cm mellan tank och schaktvägg", cond: false },
+          { id: "du_vatten", text: "Tanken först fylld till 1/3, sedan 20 cm vatten i taget i takt med återfyllningen", cond: false },
+          { id: "du_fyllnad", text: "Stenmjöl eller makadam 8/16 packat med handstamp – ingen markvibrator runt tanken", cond: false },
+          { id: "du_djup", text: "Högst 120 cm från mark till tankens ovankant, annars avlastning; högst 3 halsar", cond: false },
+          { id: "du_gv", text: "Grundvattnet kan nå över 75 cm från botten – dränering, pumpbrunn eller betongfyllning utförd", cond: true },
+          { id: "du_forankring", text: "Förankrad eftersom grundvattnet kan stå över tankbotten vid slamtömning", cond: true },
+          { id: "du_last", text: "Ingen last från väg eller parkering; avstånd till byggnad minst 1,5 gånger tankhöjden", cond: false },
+          { id: "du_luft", text: "Luftad genom husets avlopp över tak, ingen vakuumventil; röktest utfört", cond: false },
+        ],
+      })),
+    ],
+  },
+  // ------------------------------------------------------------------
+  {
+    key: "godkanda", label: "Godkända Avlopp (Mälaren)", typer: ["mrv"],
+    modeller: [
+      ...[["6–12", "6_12", false], ["18–50", "18_50", true]].map(([lbl, k, stor]) => ({
+        key: `malaren_${k}`, label: `Mälaren ${lbl}`,
+        kalla: "Godkända Avlopp, Manual Mälaren (filnamn 231211)",
+        fakta: "Grundvattnet högst till halva tankens höjd · 1-fas 10 A · färdigställandeintyg till Godkända Avlopp, därefter gör de funktionskontrollen",
+        kontroll: [
+          { id: "ml_bad", text: "15–20 cm makadam i botten, packad; botten förstärkt vid lera", cond: false },
+          { id: "ml_fyllnad", text: "Ca 20 cm fyllning runt verket med 0–16, 4–8 eller 8–16 mm", cond: false },
+          { id: "ml_vatten", text: "Alla kamrar fyllda med vatten till minst halva volymen", cond: false },
+          { id: "ml_hals", text: "Halsen i nivå med färdig mark, förhöjd högst 40 cm", cond: false },
+          { id: "ml_iso", text: "Isolering ca 1 × 1 × 0,1 m runt halsen, ca 40 cm under mark", cond: false },
+          { id: "ml_dran", text: "Grundvattnet kan stå högre än halva tanken – schaktet dränerat", cond: true },
+          { id: "ml_forankring", text: "Högt grundvatten – tanken förankrad i lyftöglorna med markduk eller förankringsplattor", cond: true },
+          { id: "ml_utlopp", text: "Utloppet skyddat så att vatten inte kan rinna tillbaka vid högt vattenstånd", cond: false },
+          { id: "ml_luft", text: "Ventilation 110 mm över nock, minst 60 cm upp, utan vakuumventil; egen luftning om det finns pumpstation före", cond: false },
+          ...(stor ? [{ id: "ml_retur", text: "Slamreturrör 50 mm med fall från sista till första tanken", cond: false }] : []),
+          { id: "ml_trafik", text: "Ingen fordonstrafik inom 2 m, annars stödplatta och körbar betäckning", cond: false },
+          { id: "ml_el", text: "Styrenheten på egen 1-fas 10 A, utfört av behörig installatör", cond: false },
+        ],
+      })),
+    ],
+  },
+  // ------------------------------------------------------------------
+  {
+    key: "iisi", label: "IISI", typer: ["mrv"],
+    modeller: [
+      {
+        key: "iisi_rock", label: "IISI Rock (på slam- eller trekammarbrunn)", utan: ["g_inlopp"],
+        kalla: "IISI Rock, Installations-, bruks- och servicemanual 2020",
+        fakta: "Kräver täta brunnar, minst 2 m³ · trekammarbrunn för allt hushållsavlopp, tvåkammarbrunn räcker för BDT · 230 V/10 A",
+        kontroll: [
+          { id: "ii_brunn", text: "Brunnarna är täta och fungerar, minst 2 m³, med T-rör i betongbrunnar", cond: false },
+          { id: "ii_kammare", text: "Trekammarbrunn (tvåkammarbrunn bara om enbart BDT är anslutet)", cond: false },
+          { id: "ii_niva", text: "Marken utjämnad i nivå med brunnens lock eller tömningsrör", cond: false },
+          { id: "ii_pump", text: "Cirkulationspumpen i sista kammaren, minst 200 mm under vattenytan", cond: false },
+          { id: "ii_luft", text: "Ventilationsrör upp på taket; ingen vattenficka i inloppsröret", cond: false },
+          { id: "ii_utlopp", text: "Utloppets mynning ligger alltid över vattenytan", cond: false },
+          { id: "ii_el", text: "230 V/10 A med jordfelsbrytare, utfört av elektriker", cond: false },
+          { id: "ii_start", text: "Brunnarna fyllda med vatten innan pumpen startades", cond: false },
+        ],
+      },
+    ],
+  },
+  // ------------------------------------------------------------------
+  {
+    key: "klaro", label: "Klaro", typer: ["mrv"],
+    modeller: [
+      ...[["plast", "plasttank (Snigo)", "1,6", 75, "8/16 "], ["vpi", "glasfibertank (VPI)", "1,7", 100, ""]].map(([k, lbl, tack, hals, frak]) => ({
+        key: `klaro_${k}`, label: `Klaro, ${lbl}`,
+        kalla: "Klaro Reningsverk Sverige, Manual Klaro (2019)",
+        fakta: `Högst ${tack} m övertäckning och ${hals} cm förhöjning · luftslangar högst 20 m · säkring 10 A · kopia av driftsättningsprotokollet till Klaro krävs för garantin`,
+        kontroll: [
+          { id: "kl_schakt", text: "Schaktet minst 50 cm större än tanken åt alla håll", cond: false },
+          { id: "kl_bad", text: `20–30 cm sand eller grus ${frak}i botten, utan stora stenar`, cond: false },
+          { id: "kl_vatten", text: k === "plast" ? "30–40 cm vatten i tanken innan återfyllningen" : "Tanken fylld med vatten innan återfyllningen", cond: false },
+          { id: "kl_fyllnad", text: `Återfyllt i lager om ${k === "plast" ? "30–40 cm med grus 8/16" : "ca 30 cm"}, packat för hand – ingen maskinpackning`, cond: false },
+          { id: "kl_djup", text: `Högst ${tack} m övertäckning och högst ${hals} cm förhöjning`, cond: false },
+          { id: "kl_gv", text: "Grundvattnet kan aldrig nå tankens nedersta genomföring", cond: false },
+          { id: "kl_forankring", text: `Förankrad med linor i armerad betongplatta, minst ${k === "plast" ? 40 : 50} cm större än tanken`, cond: true },
+          ...KLARO_GEMENSAMT,
+          { id: "kl_trafik", text: "Ingen fordonstrafik närmare än 2 m från tanken", cond: false },
+        ],
+      })),
+      {
+        key: "klaro_betong", label: "Klaro, betongtank",
+        kalla: "Klaro Reningsverk Sverige, Manual Klaro (2019)",
+        fakta: "Tål grundvatten upp till rörgenomföringarna · luftslangar högst 20 m · säkring 10 A · kopia av driftsättningsprotokollet till Klaro krävs för garantin",
+        kontroll: [
+          { id: "kb_fyllnad", text: "Återfyllt med massor högst 90 mm", cond: false },
+          { id: "kb_gv", text: "Grundvattnet når inte över rörgenomföringarna", cond: false },
+          ...KLARO_GEMENSAMT,
+          { id: "kb_trafik", text: "Körbar yta – rätt lock för lasten monterat", cond: true },
+        ],
+      },
+    ],
+  },
+  // ------------------------------------------------------------------
+  {
+    key: "rewatec", label: "Rewatec / Premier Tech", typer: ["mrv"],
+    modeller: [
+      ...[["26P", 1220, "80–90", "202–211"], ["30P", 1470, "95–105", "242–252"], ["45P", 1740, "96–106", "270–280"],
+        ["52P", 2070, "78–145", "285–326"], ["76P", 2400, "51–132", "291–334"], ["99P", 2400, "51–132", "291–334"],
+      ].map(([m, inl, ezu, et]) => ({
+        key: `solido_ebl_${m.toLowerCase()}`, label: `Solido SMART EBL-${m}`, inlopp_mm: inl,
+        kalla: "Rewatec/Premier Tech, Installations- och monteringsanvisning Solido SMART EBL (DOKK8304SE, 2022-05-18)",
+        fakta: `Inlopp ${ezu} cm under mark · schaktdjup ${et} cm · grundvattnet aldrig över tankens mitt · högst 1,5 m jord över tankkanten`,
+        kontroll: [
+          { id: "so_schakt", text: `Schaktdjup ${et} cm och inloppet ${ezu} cm under mark; 500 mm arbetsutrymme`, cond: false },
+          { id: "so_fyllnad", text: "Rundkornigt grus 8/16 mm, packat lager för lager – inte inspolat med vatten", cond: false },
+          { id: "so_vatten", text: "Tanken fylld med 500 liter vatten; vid start fylld tills det rinner i provtagningsbehållaren", cond: false },
+          { id: "so_djup", text: "Högst 1,5 m jord över tankkanten", cond: false },
+          { id: "so_gv", text: "Grundvattnet kan aldrig stiga över tankens mitt; jorden runt är väldränerad", cond: false },
+          { id: "so_luft", text: "Ventilerad över tak; tilluftsstosen minst 40 cm över mark och slangen högst 10 m med fall", cond: false },
+          { id: "so_trafik", text: "Trafiklast – rätt halsförlängning eller mellanring, minst 600 mm (personbil) eller 800 mm (lastbil) till vägbanan", cond: true },
+          { id: "so_el", text: "Styrenheten på jordfelsbrytare 30 mA, ansluten och driftsatt av behörig", cond: false },
+        ],
+      })),
+    ],
+  },
+  // ------------------------------------------------------------------
+  {
+    key: "rotomon", label: "Rotomon", typer: ["sla"],
+    modeller: [
+      {
+        key: "rotomon_sako_2200", label: "Rotomon RM Sako 3/2200", gv_max_mm: 500,
+        kalla: "Rotomon, Installation, drift och underhåll RM Sako 3/2200 (Markgrossen)",
+        fakta: "Grundvattnet högst 0,5 m över tankbotten · högst 1 m från inloppsrörets underkant till markytan",
+        kontroll: [
+          { id: "ro_bad", text: "Bärande mark eller ca 200 mm packat kross under tanken", cond: false },
+          { id: "ro_schakt", text: "Schaktbotten minst 1 m utanför tanken runt om", cond: false },
+          { id: "ro_vatten", text: "Tanken fylld med vatten till 1/3 vid installationen", cond: false },
+          { id: "ro_fyllnad", text: "Ingen lera som fyllning runt tanken", cond: false },
+          { id: "ro_djup", text: "Högst 1 m från inloppsrörets underkant till markytan", cond: false },
+          { id: "ro_forankring", text: "Grundvatten eller lermark – förankrad i betongplatta och dränerad runt om", cond: true },
+          { id: "ro_utlopp", text: "Utloppsrörets mynning ligger över vattenytan", cond: true },
+        ],
+      },
+    ],
+  },
+  // ------------------------------------------------------------------
+  {
+    key: "topas", label: "Topas", typer: ["mrv"],
+    modeller: [
+      {
+        key: "topas_bdt_10_15", label: "Topas BDT 10–15 (bara BDT)",
+        kalla: "Topas Vatten, Installation Topas BDT 10–15 (v1.1, 2026)",
+        fakta: "Bara BDT-vatten · minst 1 m nedgrävt · 1-fas 10 A",
+        kontroll: [
+          { id: "to_bdt", text: "Bara bad-, disk- och tvättvatten anslutet", cond: false },
+          { id: "to_bad", text: "100 mm makadam 8–16 mm i botten, i våg", cond: false },
+          { id: "to_djup", text: "Minst 1 m nedgrävt; utloppet lägre än husets lägsta utlopp", cond: false },
+          { id: "to_fyllnad", text: "Makadam 8–16 mm på utsidan, inga jordmassor intill verket", cond: false },
+          { id: "to_vatten", text: "Första kammaren fylld tills vattnet rann över i de andra", cond: false },
+          { id: "to_forankring", text: "Risk för högt grundvatten – dräneringsrör med inspektionsbrunn och verket förankrat med spännband och jordankare", cond: true },
+          { id: "to_tryck", text: "Trycksatt avlopp – sista 5–10 m före verket är självfall", cond: true },
+          { id: "to_luft", text: "Avluftat över taknocken utan vakuumventil; efterföljande bädd också avluftad", cond: false },
+          { id: "to_el", text: "Jordad 1-fas 10 A, 1,5 mm², fram till kopplingsboxen, utfört av elektriker", cond: false },
+        ],
+      },
+    ],
+  },
+  // ------------------------------------------------------------------
+  {
+    key: "vestelli", label: "Vestelli", typer: ["mrv"],
+    modeller: [
+      ...[["", "MAXI", 1330, "1–6 personer, 0,75 m³/dygn"], ["_plus", "MAXI PLUS", 1300, "upp till 12 personer, 1,5 m³/dygn"]].map(([k, lbl, inl, kap]) => ({
+        key: `vestelli_maxi${k}`, label: `Vestelli ${lbl} (bara BDT)`, inlopp_mm: inl,
+        kalla: "Vestelli, Manual MAXI (05/2026)",
+        fakta: `Bara BDT-vatten · ${kap} · inlopp ${inl} mm över botten · 1-fas 10 A`,
+        kontroll: [
+          { id: "ve_bdt", text: "Bara bad-, disk- och tvättvatten anslutet", cond: false },
+          { id: "ve_bad", text: "Filterduk och ca 25 cm packat kross eller grus i botten, med ca 10 cm sand under tankens mitt", cond: false },
+          { id: "ve_fyllnad", text: "Stenfri sand eller kross 0–16 i lager om ca 15 cm; ingen maskinpackning ovanför axellinjen", cond: false },
+          { id: "ve_vatten", text: "Vatten fyllt i takt med återfyllningen och till utloppsnivån före start", cond: false },
+          { id: "ve_fall", text: "Fall ca 1 cm/m på inloppet och 0,5 cm/m på utloppet", cond: false },
+          { id: "ve_utlopp", text: "Utlopp till dike – mynningen ca 20 cm över högsta vattennivån", cond: true },
+          { id: "ve_dran", text: "Lerig jord eller grundvatten i nivå med utloppet – dränering utförd", cond: true },
+          { id: "ve_forankring", text: "Förankrad enligt manualen med minst 1 m bindande massor runt om", cond: true },
+          { id: "ve_iso", text: "Isolerad med 2 × 50 mm XPS ca 1,5 m ut från kanterna; rören isolerade uppifrån", cond: false },
+          { id: "ve_luft", text: "Rökprov visar fri luftpassage", cond: false },
+          { id: "ve_el", text: "230 V/10 A i skyddsrör, utfört av elektriker som var med vid första start", cond: false },
+        ],
+      })),
+    ],
+  },
+  // ------------------------------------------------------------------
+  {
+    key: "watercare", label: "WaterCare", typer: ["sla"],
+    modeller: [
+      ...[["liten", "under 6 m³ (enkelväggig)", "1,5"], ["stor", "6 m³ och större (dubbelväggig)", "2,0"]].map(([k, lbl, tack]) => ({
+        key: `watercare_${k}`, label: `WaterCare slamavskiljare ${lbl}`,
+        kalla: "WaterCare, Installationsanvisning slamavskiljare (nov 2023)",
+        fakta: `Högst ${tack} m från inloppets underkant till mark · tål grundvatten till marknivå, förankring rekommenderas`,
+        kontroll: [
+          { id: "wc_schakt", text: "Schaktet minst 30 cm större än tanken, minst 75 cm vid lerhaltig jord", cond: false },
+          { id: "wc_bad", text: "10 cm stenfritt utjämningslager, inga stenar över 10 mm", cond: false },
+          { id: "wc_vatten", text: "Ca 20 cm vatten i tanken före fyllningen, sedan 20 cm högre än fyllningen utanför", cond: false },
+          { id: "wc_fyllnad", text: "Friktionsmaterial i lager om 20 cm, packat till 98 % Standard Proctor; ingen lera eller silt", cond: false },
+          { id: "wc_djup", text: `Högst ${tack} m från inloppets underkant till marknivå`, cond: false },
+          { id: "wc_forankring", text: "Högt grundvatten – tanken förankrad", cond: true },
+          { id: "wc_luft", text: "Tank och tilloppsrör avluftade", cond: false },
+          { id: "wc_trafik", text: "Trafiklast – minst 90 cm täckning för personbil (bara vissa modeller) eller armerad betongplatta", cond: true },
+          { id: "wc_pump", text: "Pump i tanken – larm installerat", cond: true },
+        ],
+      })),
     ],
   },
   // ------------------------------------------------------------------
