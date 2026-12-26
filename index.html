@@ -1122,9 +1122,9 @@
       <input type="text" name="utslappspunkt" placeholder="t.ex. infiltrerar i marken, dike, åkerdränering">
     </div>
 
-    <div class="grid-2">
+    <div class="grid-2" id="spridningslagerWrap">
       <div class="field-group">
-        <label>Höjd spridningslager <span class="req">*</span></label>
+        <label>Höjd spridningslager <span class="req" id="spridningslagerReq">*</span></label>
         <div class="input-unit"><input type="number" name="spridningslager_hojd" required><span>cm</span></div>
       </div>
       <div class="field-group">
@@ -1245,6 +1245,14 @@
         <label><input type="checkbox" name="utf_avviker"> Avviker på följande punkter (godkänt av handläggaren eller beskrivs nedan)</label>
       </div>
       <textarea name="utf_avvikelser" rows="3" placeholder="Beskriv avvikelserna" style="margin-top:0.5rem;"></textarea>
+    </div>
+
+    <input type="hidden" name="beslut_fakta_json">
+    <input type="hidden" name="krockar_json">
+    <div class="field-group hidden" id="krockWrap">
+      <label>Svar som krockar eller saknas – skriv varför</label>
+      <p class="hint">Rätta svaret om det blev fel. Stämmer det, skriv en kort förklaring. Den följer med i intyget till kommunen.</p>
+      <div id="krockList"></div>
     </div>
 
     <div class="field-group">

@@ -57,7 +57,7 @@ function collectPdfBlocks(form) {
     for (const c of el.children) {
       if (c.classList.contains("no-print") || c.classList.contains("hidden")) continue;
       if (c.id === "photoCategories" || c.classList.contains("infobox") || c.tagName === "BUTTON" || c.tagName === "HR") continue;
-      if (c.tagName === "DETAILS") continue;
+      if (c.tagName === "DETAILS" || c.id === "krockWrap") continue;
       if (c.classList.contains("section-header")) { blocks.push({ type: "section", text: c.textContent.trim() }); continue; }
       if (c.classList.contains("sub-header")) { blocks.push({ type: "sub", text: c.textContent.trim() }); continue; }
       if (c.classList.contains("anl-block")) { walk(c); continue; }
@@ -142,6 +142,12 @@ async function buildIntygPdf(onProgress) {
   const form = document.getElementById("certForm");
   const el = form.elements;
   const doc = new JsPDF({ unit: "mm", format: "a4" });
+  // PDF:ens inbyggda typsnitt saknar vissa tecken: riktigt minus blev ett citattecken
+  const ren = t => Array.isArray(t) ? t.map(ren) : String(t).replace(/\u2212/g, "-").replace(/\u00ad/g, "")
+    .replace(/≥\s*/g, "minst ").replace(/≤\s*/g, "högst ").replace(/\u00a0|\u202f/g, " ");
+  const _text = doc.text.bind(doc), _split = doc.splitTextToSize.bind(doc);
+  doc.text = (t, ...r) => _text(ren(t), ...r);
+  doc.splitTextToSize = (t, ...r) => _split(ren(t), ...r);
   const W = 210, H = 297, M = 15, LW = 62, VX = M + LW + 3, VW = W - M - VX;
   const NAVY = [26, 58, 110], GOLD = [184, 147, 58], GREY = [110, 110, 110];
   let y = M;
@@ -163,14 +169,15 @@ async function buildIntygPdf(onProgress) {
   doc.setFont("helvetica", "normal"); doc.setFontSize(8.5); doc.setTextColor(...GREY);
   doc.text(`Skapat ${new Date().toLocaleString("sv-SE").slice(0, 16)}`, M, y); y += 6;
 
-  const section = (t) => {
-    ensure(14); y += 2;
+  // need = så mycket som måste få plats under rubriken, så att den aldrig står ensam längst ner
+  const section = (t, need = 14) => {
+    ensure(12 + need); y += 2;
     doc.setFillColor(...NAVY); doc.rect(M, y, W - 2 * M, 7, "F");
     doc.setFont("helvetica", "bold"); doc.setFontSize(9.5); doc.setTextColor(255);
     doc.text(t.toUpperCase(), M + 3, y + 4.8); y += 10;
   };
-  const sub = (t) => {
-    ensure(9);
+  const sub = (t, need = 10) => {
+    ensure(6 + need);
     doc.setFont("helvetica", "bold"); doc.setFontSize(10); doc.setTextColor(...NAVY);
     doc.text(t, M, y + 3.5); y += 6;
   };
@@ -243,6 +250,14 @@ async function buildIntygPdf(onProgress) {
     });
   };
 
+  // Krockar med förklaring hör till Utförande, precis före fotona
+  const krockar = () => {
+    const lista = findKrockar(), svar = _json(el.krockar_json.value);
+    if (!lista.length) return;
+    sub("Avvikelser med entreprenörens förklaring");
+    lista.forEach(k => row(k.text, (svar[k.id] || "").trim() || "EJ FÖRKLARAT"));
+  };
+
   for (const b of collectPdfBlocks(form)) {
     if (b.type === "section") section(b.text);
     else if (b.type === "sub") sub(b.text);
@@ -251,16 +266,19 @@ async function buildIntygPdf(onProgress) {
     else if (b.type === "kontroll") kontroll(b.n || 1);
   }
 
+  krockar();
+
   // Foton
   onProgress && onProgress("Hämtar foton…");
   const photos = await collectPhotosForPdf();
   const cats = PHOTO_CATEGORIES.flatMap(g => g.items.map(i => ({ ...i, group: g.group })))
     .filter(i => photos[i.key] && photos[i.key].length);
   if (cats.length) {
-    section("Fotodokumentation");
     const colW = (W - 2 * M - 6) / 2;
+    const bildH = i => Math.min(95, colW * i.h / i.w);
+    section("Fotodokumentation", 12 + bildH(photos[cats[0].key][0]));
     for (const cat of cats) {
-      ensure(70); sub(cat.label);
+      sub(cat.label, 5 + bildH(photos[cat.key][0]));
       let col = 0, rowH = 0;
       for (const img of photos[cat.key]) {
         let w = colW, h = colW * img.h / img.w;
@@ -276,8 +294,10 @@ async function buildIntygPdf(onProgress) {
   }
 
   // Övrigt och underskrift
+  const sigNeed = 52;
   section("Intygande");
   row("Övriga kommentarer / avvikelser", (el.ovriga_kommentarer.value || "").trim() || "–");
+  ensure(sigNeed); // namn, datum och underskrift hålls ihop på samma sida
   const namn = [el.fornamn.value, el.efternamn.value].filter(Boolean).join(" ");
   row("Intygas av", [namn, el.firma.value].filter(Boolean).join(", ") || "–");
   row("Datum", el.datum_underskrift.value || "–");

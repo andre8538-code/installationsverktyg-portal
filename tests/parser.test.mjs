@@ -76,3 +76,11 @@ test("reviderat beslutsnummer läses rätt", () => {
   assert.equal(r.arendenr, "2025-9999");
   assert.equal(r.fastighet, "Testby 1:1");
 });
+
+test("uppgifter ur beslutet att jämföra intyget med", () => {
+  const f = (rad) => P.parseBeslutLines(["BESLUT", rad, "Tillståndet är förenat med följande villkor:", "1. Pump i anläggningen ska vara försedd med larmanordning."].map((text) => ({ page: 1, text }))).fakta;
+  assert.deepEqual(f("Nämnden beslutar om avloppsanläggning för toalettvatten och bad-, disk- och tvättvatten. Tillståndet avser en slamavskiljare, pump och en infiltration med cirka 28 m2 infiltrationsyta."),
+    { pump: true, wc: true, yta: 28 });
+  assert.deepEqual(f("Nämnden beslutar om avloppsanläggning för bad-, disk- och tvättvatten. Tillståndet avser en slamavskiljare och en markbädd."),
+    { pump: null, wc: false, yta: null }, "standardvillkoret om pumplarm betyder inte att det finns en pump");
+});

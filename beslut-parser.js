@@ -194,7 +194,7 @@ function parseBeslutLines(lines) {
     agare: { namn: "", linje1: "", postnr: "", stad: "" },          // adressat/fastighetsägare och dennes postadress
     fastighetsadress: { linje1: "", postnr: "", stad: "" },          // där avloppet ligger
     kommun: "", kommun_epost: "", handlaggare: "", handlaggare_epost: "", anlaggning: "",
-    villkor: [], atagandenIText: [], fotokrav: [], varningar: [], forslag: {},
+    villkor: [], atagandenIText: [], fotokrav: [], varningar: [], forslag: {}, fakta: {},
   };
   if (!lines || !lines.length) return res;
   const L = lines.map(l => l.text);
@@ -293,6 +293,19 @@ function parseBeslutLines(lines) {
       extratank: befM.some(x => /i serie|extratank|extra tank|kompletteras med/i.test(x)),
     };
   }
+
+  // Uppgifter att jämföra intyget med. Bara det som står i själva beslutet eller beskrivningen;
+  // null = beslutet säger inget säkert, och då jämförs inget.
+  const start = text.search(/beslutar|lämnar tillstånd|Tillståndet avser/i);
+  const huvud = start < 0 ? "" : text.slice(start, start + 1500).split(/följande villkor|Villkor för/i)[0];
+  const wc = /toalettvatten|vattentoalett|\bWC\b/i.test(huvud), bdtH = /bad-, disk|\bBDT\b/i.test(huvud);
+  const ytM = huvud.match(/(\d+(?:[.,]\d+)?)\s*m[²2]\s+(?:stor\s+)?(?:infiltrations|bädd|markbädds)\s*yta/i)
+    || huvud.match(/(?:infiltrations|bädd|markbädds)yta\s+(?:på|om)\s+(?:minst\s+|ca\.?\s+|cirka\s+)*(\d+(?:[.,]\d+)?)\s*m[²2]/i);
+  res.fakta = {
+    pump: /pumpas (?:efter|till|vidare)|pumpstation|pumpbrunn/i.test(text) || /\bpump\b/i.test(huvud) ? true : null,
+    wc: wc ? true : bdtH ? false : null,
+    yta: ytM ? +ytM[1].replace(",", ".") : null,
+  };
 
   // Förslag på delanläggningar: sluten tank för WC och/eller separat BDT-anläggning
   res.forslag = {
