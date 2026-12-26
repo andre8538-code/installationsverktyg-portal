@@ -34,3 +34,6 @@ jobs:
       - name: Pröva låsningen i en tom databas
         run: tests/db/kor.sh
         env: { PGHOST: localhost, PGUSER: postgres, PGPASSWORD: test, PGDATABASE: postgres }
+      - name: Pröva backup och återställning
+        run: tests/db/backup.sh
+        env: { PGHOST: localhost, PGUSER: postgres, PGPASSWORD: test }

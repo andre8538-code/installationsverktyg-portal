@@ -1,0 +1,20 @@
+# Larmar om den nattliga backupen uteblir, även om datorn som hämtar den har dött.
+# När jobbet misslyckas mejlar GitHub ägaren. Svaret är bara ett antal timmar, inga hemligheter.
+name: Backupvakt (installationsverktyg)
+
+on:
+  schedule:
+    - cron: "23 7 * * *"
+  workflow_dispatch: {}
+
+jobs:
+  vakt:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Är backupen färsk?
+        run: |
+          svar=$(curl -sf --retry 3 -X POST "https://sponrpxswqjnkighftbn.supabase.co/rest/v1/rpc/backup_alder" \
+            -H "apikey: sb_publishable_opvB2R1EhjDsLdmjM5HtEA_Eenrt_S3" -H "Content-Type: application/json" -d '{}')
+          echo "Timmar sedan senaste backup: $svar"
+          [ "$svar" = "null" ] && { echo "Ingen backup är igång än."; exit 0; }
+          [ "$svar" -le 36 ] || { echo "::error::Ingen backup på $svar timmar. Kontrollera Raspberry Pi:n."; exit 1; }
