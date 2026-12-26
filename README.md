@@ -143,10 +143,8 @@ Appen fungerar utan uppkoppling ute i fält:
 
 ## GPS-position
 
-- Hämtas automatiskt (om enheten tillåter platsåtkomst) när ett **nytt**
-  intyg öppnas — sparar installationsplatsens koordinater direkt.
-- Knappen **"Hämta position nu"** går att använda när som helst, även på ett
-  redan sparat intyg, för att uppdatera eller komplettera i efterhand.
+- Hämtas bara när användaren trycker på knappen, på plats vid anläggningen.
+  Den hämtas aldrig automatiskt, eftersom intyget ofta förbereds hemma.
 - Koordinatfälten går även att fylla i eller rätta för hand, t.ex. om GPS
   inte var tillgängligt i fält.
 - En **"Visa på karta"**-länk dyker upp så fort koordinater finns, och

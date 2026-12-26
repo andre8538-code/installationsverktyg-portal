@@ -148,3 +148,19 @@ test("befintlig slamavskiljare: egna kontrollpunkter, täthetsfråga och extrata
   assert.deepEqual(fel, []);
   await ctx.close();
 });
+
+test("GPS hämtas bara när man trycker på knappen", async () => {
+  const { page, fel, ctx } = await oppnaApp();
+  const r = await page.evaluate(async () => {
+    let anrop = 0;
+    Object.defineProperty(navigator, "geolocation", { configurable: true, value: { getCurrentPosition: (ok) => { anrop++; ok({ coords: { latitude: 1, longitude: 2, accuracy: 5 } }); } } });
+    currentProfile = { id: "p", org_id: "o" };
+    try { await openEditor(null); } catch (e) { return { fel: String(e) }; }
+    const efterNytt = anrop, lat = _el().gps_lat.value;
+    captureGPS();
+    return { efterNytt, lat, efterKnapp: anrop, lat2: _el().gps_lat.value };
+  });
+  assert.deepEqual(r, { efterNytt: 0, lat: "", efterKnapp: 1, lat2: "1.000000" });
+  assert.deepEqual(fel, []);
+  await ctx.close();
+});

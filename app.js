@@ -232,7 +232,7 @@ function wireStaticButtons() {
   };
   document.getElementById("btnDeleteCertificate").onclick = onDeleteCertificate;
   document.getElementById("btnSyncNow").onclick = syncPending;
-  document.getElementById("btnGpsCapture").onclick = () => captureGPS(false);
+  document.getElementById("btnGpsCapture").onclick = captureGPS;
 
   const orgFilterSelect = document.getElementById("orgFilterSelect");
   if (orgFilterSelect) {
@@ -1064,7 +1064,6 @@ async function openEditor(id, clientId) {
     document.getElementById("btnDeleteCertificate").classList.add("hidden");
     restoreAnlaggning(form, {});
     await prefillInstallator(form).catch(e => console.warn("Kunde inte förifylla installatör", e));
-    captureGPS(true); // försök hämta position automatiskt för nya intyg
   }
 
   currentPendingPhotos = (await idbGetAll("pending_photos").catch(() => []))
@@ -1949,10 +1948,12 @@ function printWithFileName() {
 // GPS
 // ==================================================================
 
-function captureGPS(auto) {
+// Hämtas bara när entreprenören trycker på knappen. Intyget förbereds ofta hemma, och då
+// skulle en automatisk position peka på fel plats.
+function captureGPS() {
   const statusEl = document.getElementById("gpsStatus");
   if (!navigator.geolocation) {
-    if (!auto) alert("Denna enhet/webbläsare stödjer inte GPS.");
+    alert("Denna enhet/webbläsare stödjer inte GPS.");
     return;
   }
   statusEl.textContent = "Hämtar position…";
@@ -1966,9 +1967,7 @@ function captureGPS(auto) {
       updateGpsStatus();
     },
     (err) => {
-      statusEl.textContent = auto
-        ? "Automatisk position ej tillgänglig — hämta manuellt eller fyll i själv nedan."
-        : "Kunde inte hämta position: " + err.message;
+      statusEl.textContent = "Kunde inte hämta position: " + err.message;
     },
     { enableHighAccuracy: true, timeout: 15000 }
   );
