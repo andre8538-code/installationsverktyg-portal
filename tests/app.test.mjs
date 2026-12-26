@@ -362,3 +362,28 @@ test("bäddar: rätt frågor för varje anläggning, i vattnets ordning, och jä
   assert.deepEqual(fel, []);
   await ctx.close();
 });
+
+test("uppmätt grundvatten frågas en gång, och luftningsrör jämförs med villkoret", async () => {
+  const { page, fel, ctx } = await oppnaApp();
+  const r = await page.evaluate(() => {
+    const form = document.getElementById("certForm"), el = form.elements, ut = {};
+    for (let p = form; p; p = p.parentElement) p.classList.remove("hidden");
+    restoreAnlaggning(form, {}); el.form_version.value = "2"; updateGvBerakning();
+    const valj = (n, v) => { el[n].value = v; el[n].dispatchEvent(new Event("change", { bubbles: true })); };
+    const matt = () => collectPdfBlocks(form).filter((b) => /^Uppmätt grundvatten/.test(b.label || "")).map((b) => `${b.label}: ${b.value}`);
+    el.gv_djup_cm.value = "175"; el.gvror_niva.value = "160"; // kvarglömt från förra formuläret
+    ut.utan = matt();
+    [...el.gvror].find((x) => x.value === "Ja").click(); ut.med = matt();
+    valj("anl_typ", "sla"); valj("anl_fabrikat", "baga"); valj("anl_modell", "baga_slamavskiljare"); valj("anl_efter", "Markbädd");
+    el.villkor_json.value = JSON.stringify([{ nr: 6, typ: "ovrigt", text: "Varje spridarrör ska vara försett med ett luftningsrör och tillhörande hatt.", grupp: "anlaggande", ok: true }]);
+    const krock = () => findKrockar().find((k) => k.id === "luftningsror")?.text ?? null;
+    setKontrollState("e_luftning", "na", 1); ut.na = krock();
+    setKontrollState("e_luftning", "ok", 1); ut.ok = krock();
+    return ut;
+  });
+  assert.deepEqual(r.utan, ["Uppmätt grundvatten under markytan: 175 cm"]);
+  assert.deepEqual(r.med, ["Uppmätt grundvatten under markytan, i grundvattenröret: 175 cm"]);
+  assert.match(r.na, /ej aktuellt, men villkor 6 kräver det/); assert.equal(r.ok, null);
+  assert.deepEqual(fel, []);
+  await ctx.close();
+});

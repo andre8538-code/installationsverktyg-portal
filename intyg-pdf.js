@@ -309,8 +309,8 @@ async function buildIntygPdf(onProgress) {
   if (sig) {
     ensure(32);
     doc.setFontSize(9); doc.setTextColor(...GREY); doc.text("Underskrift", M, y + 4);
-    const r = sigCanvas.width && sigCanvas.height ? sigCanvas.height / sigCanvas.width : 0.3;
-    const sw = 70, sh = Math.min(28, sw * r);
+    const bild = doc.getImageProperties(sig), r = bild.height / bild.width;
+    const sh = Math.min(28, 70 * r), sw = sh / r; // bildens egna proportioner, inte rutans på den här skärmen
     doc.addImage(sig, "JPEG", VX, y, sw, sh);
     y += sh + 2; doc.setDrawColor(150); doc.line(VX, y, VX + sw, y); y += 4;
   }

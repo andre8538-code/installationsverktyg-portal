@@ -944,9 +944,13 @@ function updateBaddar() {
     moduler, plattor, ejplattor: !plattor, modulantal: gammal || moduler || typ === "Biomoduler / kompaktfilter",
     utslapp: gammal || (!!typ && typ !== "Infiltration"),
     gvavst: badd1 || typ === "Utsläppsbädd", gvror: gammal || el.gvror.value === "Ja",
+    gvrorniva: gammal || (arLast() && !!el.gvror_niva.value), // slogs ihop med gv_djup_cm
   };
   document.querySelectorAll("#certForm [data-visa]").forEach(e => e.classList.toggle("hidden", !e.dataset.visa.split(" ").every(v => visa[v])));
   document.getElementById("badd1Rubrik").textContent = gammal ? "Recipient" : (typ === "Annat" ? "Bädd" : typ);
+  const iRor = el.gvror.value === "Ja";
+  document.getElementById("gvDjupLabel").textContent = iRor ? "Uppmätt grundvatten under markytan, i grundvattenröret" : "Uppmätt grundvatten under markytan";
+  document.getElementById("gvDjupHint").textContent = iRor ? "Mät från markytan ner till vattnet i röret." : "Djupet ni såg eller mätte när ni grävde.";
   const forst = !gammal && typ === "Infiltration";
   document.getElementById("markbaddLagerLabel").textContent = forst ? "Höjd förstärkningslager (om det finns)" : "Höjd markbäddslager";
   document.getElementById("markbaddFraktionLabel").textContent = forst ? "Fraktion, förstärkningslager" : "Fraktion, markbäddslager";
@@ -966,6 +970,7 @@ function uppgraderaUtkast(el) {
   const satt = (n, v) => { const r = [...el[n]].find(x => x.value === v); if (r && !el[n].value) r.checked = true; };
   const djup = _num(el.grundvatten_djup.value);
   if (djup !== null && !el.gv_djup_cm.value) el.gv_djup_cm.value = _fmt(djup * 100, 0);
+  if (djup === null && el.gvror_niva.value) el.gv_djup_cm.value = el.gvror_niva.value;
   if (el.badd_gummi.checked !== el.badd_utan_gummi.checked) satt("markbadd_tatning", el.badd_gummi.checked ? "Tät (gummiduk)" : "Otät");
   const rec = [["rec_infiltration", "Infiltrerar i marken"], ["rec_oppet_dike", "Dike"], ["rec_tackt_dike", "Trumma eller täckt dike"], ["rec_sjo", "Sjö"], ["rec_back", "Bäck eller å"], ["rec_annat_cb", "Annat"]].filter(([n]) => el[n].checked);
   if (rec.length === 1) satt("utslapp_till", rec[0][1]);
@@ -2026,6 +2031,9 @@ function findKrockar() {
     const alla = ny ? _fmt(krav[0].yta) : krav.map(k => _fmt(k.yta)).join(" och ");
     add("yta", `Bädden är ${_fmt(huvud)} m², men villkor ${krav[0].v.nr} kräver ${alla} m²${ok(krav[0])}`, falt);
   }
+  const huv = anlVillkor.find(x => x.ok && /spridarrör[^.;•]{0,60}luftningsrör/i.test(x.text));
+  if (huv && [1, 2].some(n => currentKontrollpunkter(n).some(k => k.id === "e_luftning") && getKontrollState(n).e_luftning === "na"))
+    add("luftningsror", `Luftningsrör på spridarrören är markerat som ej aktuellt, men villkor ${huv.nr} kräver det och är markerat som uppfyllt`);
   if (ny) {
     if (yta1 !== null && yta2 !== null && krav.length > 1 && yta2 < krav[1].yta - 0.05)
       add("yta2", `Utsläppsbädden är ${_fmt(yta2)} m², men villkor ${krav[1].v.nr} kräver ${_fmt(krav[1].yta)} m²${ok(krav[1])}`, [["ub_langd", "Utsläppsbäddens mått"]]);
@@ -2911,7 +2919,11 @@ function clearSig() {
 
 function drawSigFromDataUrl(dataUrl) {
   const img = new Image();
-  img.onload = () => sigCtx.drawImage(img, 0, 0, sigCanvas.width, sigCanvas.height);
+  // Behåll proportionerna: underskrifter från en annan skärm eller en lägre ruta ska inte dras ut
+  img.onload = () => {
+    const k = Math.min(sigCanvas.width / img.width, sigCanvas.height / img.height);
+    sigCtx.drawImage(img, (sigCanvas.width - img.width * k) / 2, sigCanvas.height - img.height * k, img.width * k, img.height * k);
+  };
   img.src = dataUrl;
   document.querySelector(".sig-hint").style.display = "none";
 }
