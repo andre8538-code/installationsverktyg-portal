@@ -240,3 +240,31 @@ test("PDF:en sparas en gång med det låsta intyget och är sedan alltid samma f
   assert.deepEqual(fel, []);
   await ctx.close();
 });
+
+test("ett låst intyg visar exakt det som låstes, även om uträkningen skulle ge något annat", async () => {
+  const { page, fel, ctx } = await oppnaApp();
+  await medDatabas(page);
+  const r = await page.evaluate(async () => {
+    await loadCertificates(); await openEditor(null);
+    const el = _el(), ut = {}, skriv = (n, v) => { el[n].value = v; el[n].dispatchEvent(new Event("input", { bubbles: true })); };
+    [...el.spridningssystem].find((x) => x.value === "Moduler på spridarplattor").click();
+    skriv("infil_uk_niva", "1"); skriv("gv_hogsta_niva", "-50"); skriv("modul_hojd", "28");
+    ut.saknas = /Spridarplattans höjd saknas/.test(findMissing().problems.join());
+    skriv("platta_hojd", "3");
+    ut.raknat = el.spridning_hojd.value; ut.spärrat = el.spridning_hojd.readOnly;
+    skrivUnder(); await saveCertificate(true);
+    ut.lika = lastAvvikelser();
+    const c = db.certificates[0]; // låst innan spärren fanns: siffran stämmer inte med nivåerna, och ett fält är tomt
+    c.form_data.spridning_hojd = "116"; c.form_data.platta_hojd = ""; c.form_data.kommun = "Umeå"; c.form_data.kommun_epost = "";
+    await openEditor(c.id); await new Promise((k) => setTimeout(k, 50));
+    ut.last = [_el().spridning_hojd.value, _el().kommun_epost.value]; ut.avvik = lastAvvikelser();
+    _el().fastighetsbeteckning.value = "Annat";
+    ut.fel = await lastPdf().then(() => "", (e) => e.message);
+    return ut;
+  });
+  assert.ok(r.saknas); assert.equal(r.raknat, "82"); assert.ok(r["spärrat"]);
+  assert.deepEqual(r.lika, []); assert.deepEqual(r.last, ["116", ""]); assert.deepEqual(r.avvik, []);
+  assert.match(r.fel, /inte samma svar.*fastighetsbeteckning/);
+  assert.deepEqual(fel, []);
+  await ctx.close();
+});

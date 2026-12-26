@@ -929,14 +929,18 @@ function updateGvBerakning() {
   const uk = _num(el.infil_uk_niva.value), gv = _num(el.gv_hogsta_niva.value);
   const modul = _num(el.modul_hojd.value) ?? 0, platta = plattor ? (_num(el.platta_hojd.value) ?? 0) : 0;
   out.className = "hint no-print";
+  el.spridning_hojd.readOnly = false;
   if (!sys || uk === null || gv === null) {
     out.textContent = "Välj spridningssystem och fyll i nivåerna, så räknas avståndet till grundvattnet ut.";
     return;
   }
+  if (plattor && _num(el.platta_hojd.value) === null) { out.textContent = "Fyll i spridarplattans höjd."; return; }
   if (moduler && _num(el.modul_hojd.value) === null) { out.textContent = "Fyll i modulens höjd."; return; }
   const infil = uk + (moduler ? platta + modul : 0);   // infiltrationsnivå, cm i förhållande till mark
   const avst = Math.round(infil - gv);
-  el.spridning_hojd.value = avst;
+  // Ett låst intyg visar det som låstes. Annars gäller alltid uträkningen, så att siffran inte kan skilja sig från nivåerna.
+  if (!arLast()) el.spridning_hojd.value = avst;
+  el.spridning_hojd.readOnly = true;
   const delar = moduler
     ? `${_fmt(uk, 0)}${plattor ? ` + ${_fmt(platta, 0)} (platta)` : ""} + ${_fmt(modul, 0)} (modul) = ${_fmt(infil, 0)} cm`
     : `${_fmt(infil, 0)} cm (underkant spridningslager)`;
@@ -2008,6 +2012,13 @@ function findMissing() {
       : "tillståndsbeslutet är inte uppladdat");
     missingGroups.push(document.getElementById("beslutFile").closest(".field-group"));
   }
+  const sprid = el.spridningssystem.value;
+  [["platta_hojd", "Spridarplattans höjd", sprid === "Moduler på spridarplattor"], ["modul_hojd", "Modulens höjd", sprid.startsWith("Moduler")]].forEach(([n, namn, krav]) => {
+    if (krav && _num(el[n].value) === null) {
+      problems.push(`${namn} saknas`);
+      missingGroups.push(el[n].closest(".field-group"));
+    }
+  });
   const anl = getVillkor().filter(v => v.grupp === "anlaggande");
   if (anl.length) {
     const notOk = anl.filter(v => !v.ok && !isInlamningsVillkor(v) && !isInfoVillkor(v)).map(v => v.nr);
@@ -2382,6 +2393,7 @@ function visaLas() {
   lasUppFormular(form);
   form.classList.toggle("last", last);
   if (last) {
+    populateFormData(form, c.form_data || {}); // omräkningar och ifyllda standardvärden vid öppning får inte synas i ett låst intyg
     form.querySelectorAll("input, select, textarea").forEach(el => { if (!el.disabled) { el.disabled = true; el.dataset.las = "1"; } });
   }
   const info = document.getElementById("lasInfo");
@@ -2399,6 +2411,12 @@ function visaLas() {
   if (last && !(currentProfile.role === "owner" || currentProfile.is_global_admin)) {
     document.getElementById("btnDeleteCertificate").classList.add("hidden");
   }
+}
+
+// Fält där formuläret visar något annat än det som låstes. Ska alltid vara tom.
+function lastAvvikelser() {
+  const nu = collectFormData(document.getElementById("certForm")), norm = v => (v === null || v === undefined || v === false ? "" : String(v));
+  return Object.entries(currentCertificate.form_data || {}).filter(([n, v]) => n in nu && norm(nu[n]) !== norm(v)).map(([n]) => n);
 }
 
 async function onSkapaRattelse() {

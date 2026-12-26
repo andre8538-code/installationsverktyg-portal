@@ -378,6 +378,8 @@ async function lastPdf() {
   };
   if (c.pdf_path) { const b = await hamta(c.pdf_path); kvar(); return b; }
 
+  const avvik = lastAvvikelser();
+  if (avvik.length) throw new Error(`Formuläret visar inte samma svar som det låsta intyget (${avvik.join(", ")}). Kontakta info@avloppinorr.se.`);
   const antal = currentPhotos.length;
   const blob = await buildIntygPdf(setPdfStatus);
   kvar();
