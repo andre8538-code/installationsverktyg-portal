@@ -53,6 +53,19 @@ const KONTROLL_GEMENSAM = [
   { id: "g_tomning", text: "Slamtömning kan ske från uppställningsplatsen enligt ansökan (fri väg, fritt lock)", cond: false },
 ];
 
+// Befintlig slamavskiljare som återanvänds. Täthet, volym och skick på insidan intygas av
+// fastighetsägaren i kommunens checklista – entreprenören svarar bara för det han själv sett och gjort.
+const SA_BEF = "Befintlig";
+const SA_BEF_EXTRA = "Befintlig + ny extratank i serie";
+const KONTROLL_BEFINTLIG = [
+  { id: "bs_skick", text: "Befintlig slamavskiljare: såg hel ut och hade T-rör på utloppet när den kopplades in", cond: false },
+  { id: "bs_anslutning", text: "Befintlig slamavskiljare: ledningarna är rätt anslutna till den nya anläggningen, med fall utan svackor", cond: false },
+];
+const KONTROLL_EXTRATANK = [
+  { id: "xt_serie", text: "Extratanken är kopplad i serie med den befintliga slamavskiljaren, i den ordning som ansökan och beslutet anger", cond: false },
+  { id: "xt_tror", text: "Extratanken har T-rör på utloppet och ledningen mellan tankarna har fall utan svackor", cond: false },
+];
+
 const KONTROLL_EFTERSTEG = [
   { id: "e_enligt", text: "Efterföljande rening (bädd/infiltration) utförd enligt tillståndet och ritningarna: mått, lager och schaktbotten", cond: false },
   { id: "e_fall", text: "Ledning från tank till spridarrör har fall utan svackor; spridarrör ligger våg­rätt med hålen nedåt", cond: false },
