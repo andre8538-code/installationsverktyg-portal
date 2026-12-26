@@ -164,3 +164,65 @@ test("GPS hämtas bara när man trycker på knappen", async () => {
   assert.deepEqual(fel, []);
   await ctx.close();
 });
+
+test("spridningslager krävs bara för rör, och finns inte med spridarplattor", async () => {
+  const { page, fel, ctx } = await oppnaApp();
+  const r = await page.evaluate(() => {
+    const form = document.getElementById("certForm"), ut = {};
+    for (let p = form; p; p = p.parentElement) p.classList.remove("hidden");
+    restoreAnlaggning(form, {});
+    const el = form.elements;
+    const koll = () => [/spridningslager saknas/i.test(findMissing().problems.join("|")), collectPdfBlocks(form).some((b) => /^Höjd spridningslager/.test(b.label || "")), el.spridningslager_hojd.required];
+    for (const v of ["Rör i spridningslager", "Moduler på spridarplattor", "Moduler utan spridarplattor", "Rör i spridningslager"]) {
+      [...el.spridningssystem].find((x) => x.value === v).click();
+      (ut[v] ||= []).push(koll());
+    }
+    [...el.spridningssystem].find((x) => x.value === "Moduler på spridarplattor").click();
+    el.spridningslager_hojd.value = "20"; // kvarglömt värde får inte följa med i intyget
+    ut.kvar = koll()[1];
+    return ut;
+  });
+  assert.deepEqual(r["Rör i spridningslager"], [[true, true, true], [true, true, true]]);
+  assert.deepEqual(r["Moduler på spridarplattor"], [[false, false, false]]);
+  assert.deepEqual(r["Moduler utan spridarplattor"], [[false, false, false]]);
+  assert.equal(r.kvar, false);
+  assert.deepEqual(fel, []);
+  await ctx.close();
+});
+
+test("svar som krockar måste rättas eller förklaras", async () => {
+  const { page, fel, ctx } = await oppnaApp();
+  const r = await page.evaluate(() => {
+    const form = document.getElementById("certForm"), ut = {};
+    for (let p = form; p; p = p.parentElement) p.classList.remove("hidden");
+    restoreAnlaggning(form, {});
+    const el = form.elements;
+    const ids = () => findKrockar().map((k) => k.id);
+    const kvar = () => findMissing().problems.filter((p) => p.startsWith("rätta eller")).length;
+    el.gps_lat.value = "1"; el.gps_lng.value = "2";
+    ut.tomt = ids();
+    const villkor = [["fackmanna", "x"], ["ventilation", "x"], ["larm", "Pump ska ha larm"], ["gv_avstand", "uppgå till minst 1 meter"]];
+    el.villkor_json.value = JSON.stringify(villkor.map(([typ, text], i) => ({ nr: i + 1, typ, text, grupp: "anlaggande", ok: true })));
+    el.pump_placering.value = "Ingen pump (självfall)";
+    ut.utanFakta = ids();
+    el.beslut_fakta_json.value = JSON.stringify({ pump: true, wc: true, yta: 28 });
+    const valj = (n, v) => { [...el[n]].find((x) => x.value === v).checked = true; };
+    valj("ror_fackmannamassigt", "Nej"); valj("ventilation_verifierad", "Nej");
+    el.anl1_vatten.value = "BDT"; el.badd_langd.value = "8"; el.badd_bredd.value = "2"; el.spridning_hojd.value = "60"; el.gps_lat.value = "";
+    ut.alla = ids();
+    ut.fore = kvar();
+    document.querySelectorAll("[data-krock]").forEach((i) => { i.value = "Så blev det"; i.dispatchEvent(new Event("input")); });
+    ut.efter = kvar();
+    const sparat = collectFormData(form);
+    ut.sparat = Object.keys(JSON.parse(sparat.krockar_json)).length;
+    el.badd_langd.value = "7"; el.badd_bredd.value = "4";
+    ut.rattad = ids().includes("yta");
+    return ut;
+  });
+  assert.deepEqual(r.tomt, []);
+  assert.deepEqual(r.utanFakta, [], "utan uppgift i beslutet ska inget larmas");
+  assert.deepEqual(r.alla, ["ror", "ventilation", "pump", "wc", "yta", "gv", "gps"]);
+  assert.equal(r.fore, 7); assert.equal(r.efter, 0); assert.equal(r.sparat, 7); assert.equal(r.rattad, false);
+  assert.deepEqual(fel, []);
+  await ctx.close();
+});

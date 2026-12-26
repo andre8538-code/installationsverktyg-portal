@@ -903,6 +903,13 @@ function updateGvBerakning() {
   const plattor = sys === "Moduler på spridarplattor";
   document.getElementById("modulHojder").classList.toggle("hidden", !moduler);
   el.platta_hojd.closest(".field-group").classList.toggle("hidden", !plattor);
+  // Spridarplattor ersätter spridningslagret. Moduler direkt på sand/grus: frivilligt. Rör: krävs.
+  document.getElementById("spridningslagerWrap").classList.toggle("hidden", plattor);
+  const req = document.getElementById("spridningslagerReq");
+  req.classList.toggle("req", !moduler);
+  req.classList.toggle("hidden", moduler);
+  el.spridningslager_hojd.required = !moduler;
+  if (moduler) el.spridningslager_hojd.closest(".field-group").classList.remove("missing");
   document.getElementById("infilUkLabel").textContent = moduler
     ? (plattor ? "Underkant spridarplattor (+ över, − under mark)" : "Underkant moduler (+ över, − under mark)")
     : "Underkant spridningslager (+ över, − under mark)";
@@ -1018,6 +1025,8 @@ async function openEditor(id, clientId) {
   setTypMark(form, "");
   // Dolda fält återställs inte av reset(), så töm dem uttryckligen
   form.querySelectorAll('input[type="hidden"]').forEach(h => { h.value = ""; });
+  krockarVisade = false;
+  renderKrockar();
   form.querySelectorAll(".missing").forEach(g => g.classList.remove("missing"));
   clearSig();
   sigCleared = false;
@@ -1385,6 +1394,7 @@ function wireAnlaggning() {
     ["fabrikat", "vatvolym"].forEach(f => el[S.bef + f].addEventListener("input", () => onAnlModellChanged(n)));
     [...el[S.bef + "tathet"]].forEach(r => r.addEventListener("change", () => updateBefintlig(n)));
   });
+  document.getElementById("certForm").addEventListener("change", () => { if (krockarVisade) renderKrockar(); });
   el.toalett.addEventListener("change", () => { updateToalett(); renderKontroll(1); renderKontroll(2); });
   document.getElementById("btnAnl2Add").onclick = () => {
     visaAnl2(true);
@@ -1630,11 +1640,13 @@ async function handleBeslutUpload(input) {
   if (fs.befintligSa) {
     const n = fs.slutenTank && anl2Aktiv() ? 2 : 1;
     const S = ANL_SLOT[n];
-    if (["", "sla"].includes(el[S.typ].value) && !el[S.fab].value && !harBefintlig(n)) {
-      fillSelect(el[S.typ], ANL_TYPER, "Välj typ…", "sla");
-      el[S.ny].value = fs.befintligSa.extratank ? SA_BEF_EXTRA : SA_BEF;
-      if (fs.befintligSa.vatvolym) el[S.bef + "vatvolym"].value = fs.befintligSa.vatvolym;
-      if (fs.befintligSa.fabrikat) el[S.bef + "fabrikat"].value = fs.befintligSa.fabrikat;
+    if (["", "sla"].includes(el[S.typ].value) && (harBefintlig(n) || !el[S.fab].value)) {
+      if (!harBefintlig(n)) {
+        fillSelect(el[S.typ], ANL_TYPER, "Välj typ…", "sla");
+        el[S.ny].value = fs.befintligSa.extratank ? SA_BEF_EXTRA : SA_BEF;
+      }
+      if (fs.befintligSa.vatvolym && !el[S.bef + "vatvolym"].value) el[S.bef + "vatvolym"].value = fs.befintligSa.vatvolym;
+      if (fs.befintligSa.fabrikat && !el[S.bef + "fabrikat"].value.trim()) el[S.bef + "fabrikat"].value = fs.befintligSa.fabrikat;
       refreshAnlSelects(undefined, n);
       forslagNotes.push("Beslutet gäller en befintlig slamavskiljare – det är förvalt under Anläggning. Kontrollera uppgifterna och svara på om du har sett täthetskontrollen.");
     }
@@ -1648,6 +1660,7 @@ async function handleBeslutUpload(input) {
     if (prev) v.ok = prev.ok;
   });
   el.villkor_json.value = JSON.stringify(parsed.villkor);
+  el.beslut_fakta_json.value = JSON.stringify(parsed.fakta || {});
   el.beslut_filnamn.value = file.name;
   el.beslut_inlast.value = new Date().toISOString();
 
@@ -1806,6 +1819,76 @@ function kommunMailBody() {
   ].filter((l, i, a) => !(l === "" && a[i - 1] === "")).join("\n");
 }
 
+// ---------- Svar som krockar med varandra eller med beslutet ----------
+// Stoppar inte för gott: entreprenören rättar svaret eller förklarar det, och förklaringen
+// skrivs ut i intyget. Bara säkra krockar tas med, annars slutar man läsa dem.
+function _json(v) { try { return JSON.parse(v || "{}") || {}; } catch { return {}; } }
+
+function findKrockar() {
+  const el = _el(), ut = [];
+  const fakta = _json(el.beslut_fakta_json.value);
+  const v = getVillkor().filter(x => x.grupp === "anlaggande" && x.ok);
+  const uppfyllt = typ => v.find(x => x.typ === typ);
+  const nr = x => (x ? `, men villkor ${x.nr} är markerat som uppfyllt` : "");
+  const add = (id, text) => ut.push({ id, text });
+
+  if (el.ror_fackmannamassigt.value === "Nej") add("ror", "Rörledningarna är inte fackmannamässigt lagda" + nr(uppfyllt("fackmanna")));
+  const vent = uppfyllt("ventilation");
+  if (el.ventilation_verifierad.value === "Nej" && vent) add("ventilation", "Ventilationen är inte verifierad" + nr(vent));
+  if (el.sa_luftning.value === "Över tak" && ["t1_ventilerad", "t2_ventilerad", "t3_ventilerad"].some(n => el[n].value === "Nej"))
+    add("luftning", "Luftningen är angiven över tak, men en tanks tilloppsledning är inte ventilerad över tak");
+
+  const larm = v.find(x => x.typ === "larm" && /pump/i.test(x.text));
+  const ingenPump = /^Ingen pump/.test(el.pump_placering.value);
+  if (ingenPump && fakta.pump) add("pump", "Ingen pump är angiven, men enligt beslutet ska vattnet pumpas");
+  if (el.pump_placering.value && !ingenPump && el.pump_larm.value === "Nej") add("pumplarm", "Pumpen saknar larm" + nr(larm));
+
+  const vatten = [1, ...(anl2Aktiv() ? [2] : [])].map(n => el[ANL_SLOT[n].vatten].value).filter(Boolean);
+  const harWc = vatten.some(x => /WC/.test(x));
+  if (vatten.length && fakta.wc === true && !harWc) add("wc", "Beslutet gäller även toalettvatten, men intyget anger bara BDT");
+  if (vatten.length && fakta.wc === false && harWc) add("wc", "Beslutet gäller bara BDT-vatten, men intyget anger WC");
+
+  const l = _num(el.badd_langd.value), b = _num(el.badd_bredd.value);
+  if (fakta.yta && l > 0 && b > 0 && l * b < fakta.yta * 0.9)
+    add("yta", `Bädden är ${_fmt(l * b)} m², men beslutet anger ${_fmt(fakta.yta)} m²`);
+
+  const avst = _num(el.spridning_hojd.value), gv = uppfyllt("gv_avstand");
+  if (avst !== null && avst < 100 && gv && /minst (?:1|en) meter/i.test(gv.text))
+    add("gv", `Avståndet till högsta grundvattennivå är ${_fmt(avst, 0)} cm${nr(gv)}`);
+
+  if (!el.gps_lat.value.trim() || !el.gps_lng.value.trim()) add("gps", "GPS-position för anläggningen saknas");
+  return ut;
+}
+
+// Visas först när man försöker bli klar, och följer sedan svaren medan man rättar
+let krockarVisade = false;
+function renderKrockar() {
+  const el = _el(), wrap = document.getElementById("krockWrap"), box = document.getElementById("krockList");
+  const lista = krockarVisade ? findKrockar() : [];
+  wrap.classList.toggle("hidden", !lista.length);
+  if (!lista.length) wrap.classList.remove("missing");
+  const nyckel = JSON.stringify(lista);
+  if (box.dataset.nyckel === nyckel) return; // rita inte om medan någon skriver
+  box.dataset.nyckel = nyckel;
+  const svar = _json(el.krockar_json.value);
+  box.innerHTML = "";
+  lista.forEach(k => {
+    const rad = document.createElement("label");
+    rad.style.cssText = "display:block;margin:0.6rem 0;text-transform:none;letter-spacing:0;font-size:13px;";
+    rad.innerHTML = `<span>${escapeHtml(k.text)}</span><input type="text" placeholder="Varför?" style="margin-top:0.3rem;">`;
+    const inp = rad.querySelector("input");
+    inp.dataset.krock = k.id;
+    inp.value = svar[k.id] || "";
+    inp.oninput = () => {
+      const nu = _json(el.krockar_json.value);
+      nu[k.id] = inp.value;
+      el.krockar_json.value = JSON.stringify(nu);
+      resetGeneratedPdf();
+    };
+    box.appendChild(rad);
+  });
+}
+
 // Samlar allt som saknas för att intyget ska vara komplett. Används både när
 // intyget markeras klart och innan PDF:en till kommunen skapas.
 function findMissing() {
@@ -1881,6 +1964,14 @@ function findMissing() {
   }
   if (problems.some(p => p.startsWith("villkor"))) {
     missingGroups.push(document.getElementById("villkorAnlaggande").closest(".field-group"));
+  }
+  krockarVisade = true;
+  renderKrockar();
+  const forklaring = _json(el.krockar_json.value);
+  const oforklarade = findKrockar().filter(k => (forklaring[k.id] || "").trim().length < 3);
+  if (oforklarade.length) {
+    oforklarade.forEach(k => problems.push(`rätta eller förklara: ${k.text}`));
+    missingGroups.push(document.getElementById("krockWrap"));
   }
   return { problems, missingGroups };
 }

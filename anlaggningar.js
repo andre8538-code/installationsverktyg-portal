@@ -68,7 +68,7 @@ const KONTROLL_EXTRATANK = [
 
 const KONTROLL_EFTERSTEG = [
   { id: "e_enligt", text: "Efterföljande rening (bädd/infiltration) utförd enligt tillståndet och ritningarna: mått, lager och schaktbotten", cond: false },
-  { id: "e_fall", text: "Ledning från tank till spridarrör har fall utan svackor; spridarrör ligger våg­rätt med hålen nedåt", cond: false },
+  { id: "e_fall", text: "Ledning från tank till spridarrör har fall utan svackor; spridarrör ligger vågrätt med hålen nedåt", cond: false },
   { id: "e_luftning", text: "Luftningsrör med huv monterade på spridarrören", cond: true },
 ];
 
