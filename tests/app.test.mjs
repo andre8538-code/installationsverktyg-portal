@@ -249,3 +249,33 @@ test("krock om luftning pekar ut tanken och försvinner när svaret rättas", as
   assert.deepEqual(fel, []);
   await ctx.close();
 });
+
+test("bäddyta mot villkoren och motsägande kryss om utförandet", async () => {
+  const { page, fel, ctx } = await oppnaApp();
+  const r = await page.evaluate(() => {
+    const form = document.getElementById("certForm"), el = form.elements, ut = {};
+    for (let p = form; p; p = p.parentElement) p.classList.remove("hidden");
+    restoreAnlaggning(form, {});
+    el.gps_lat.value = "1"; el.gps_lng.value = "2";
+    const villkor = (...texter) => { el.villkor_json.value = JSON.stringify(texter.map((text, i) => ({ nr: i + 2, typ: "utformning", text, grupp: "anlaggande", ok: true }))); };
+    const krock = (id) => findKrockar().find((k) => k.id === id)?.text;
+    const matt = (l, b) => { el.badd_langd.value = l; el.badd_bredd.value = b; return krock("yta"); };
+    villkor("Anläggningen ska bestå av: • en slamavskiljare på 3 m³ med integrerad pump • en upplyft efterföljande horisontell modulmarkbädd på minst 24 m² • en efterföljande bädd med tillhörande luftningsrör på minst 9 m²");
+    ut.liten = matt("8", "2"); ut.lagom = matt("8", "3"); ut.utanMatt = matt("", "");
+    villkor("Infiltrationen får belastas med högst 30 liter per m² och dygn.", "Bädden får vara högst 40 m².", "Slamavskiljaren ska ha en volym på minst 4 m³.");
+    ut.ejKrav = matt("5", "2") ?? null;
+    ["utf_enligt_beslut", "utf_enligt_tillverkare", "utf_placering", "utf_avviker"].forEach((n) => { el[n].checked = true; });
+    ut.kryss = krock("avviker");
+    ut.beskriv = /beskriv hur anläggningen avviker/.test(findMissing().problems.join());
+    el.utf_enligt_tillverkare.checked = false; el.utf_avvikelser.value = "Annan pump än i anvisningen";
+    ut.kryssRattat = krock("avviker") ?? null;
+    ut.beskrivet = /beskriv hur/.test(findMissing().problems.join());
+    return ut;
+  });
+  assert.equal(r.liten, "Bädden är 16 m², men villkor 2 kräver 24 och 9 m² och är markerat som uppfyllt");
+  assert.equal(r.lagom, undefined); assert.equal(r.utanMatt, undefined); assert.equal(r.ejKrav, null);
+  assert.match(r.kryss, /också som att den avviker/);
+  assert.ok(r.beskriv); assert.equal(r.kryssRattat, null); assert.equal(r.beskrivet, false);
+  assert.deepEqual(fel, []);
+  await ctx.close();
+});

@@ -1868,6 +1868,17 @@ function kommunMailBody() {
 // skrivs ut i intyget. Bara säkra krockar tas med, annars slutar man läsa dem.
 function _json(v) { try { return JSON.parse(v || "{}") || {}; } catch { return {}; } }
 
+// Bäddytor som villkoren kräver, t.ex. "en modulmarkbädd på minst 24 m²". Högstmått och "per m²" räknas inte.
+function kravdaBaddytor(villkor) {
+  const ytor = [];
+  villkor.forEach(v => {
+    for (const m of v.text.matchAll(/(?:bädd|infiltration)([^.;•]{0,70}?)(\d+(?:[.,]\d+)?)\s*(?:m[²2]|kvm|kvadratmeter)(?!\s*(?:per|\/)|\d)/gi)) {
+      if (!/högst|max|liter|avstånd/i.test(m[1])) ytor.push({ yta: parseFloat(m[2].replace(",", ".")), v });
+    }
+  });
+  return ytor;
+}
+
 function findKrockar() {
   const el = _el(), ut = [];
   const fakta = _json(el.beslut_fakta_json.value);
@@ -1897,6 +1908,17 @@ function findKrockar() {
   const l = _num(el.badd_langd.value), b = _num(el.badd_bredd.value);
   if (fakta.yta && l > 0 && b > 0 && l * b < fakta.yta * 0.9)
     add("yta", `Bädden är ${_fmt(l * b)} m², men beslutet anger ${_fmt(fakta.yta)} m²`);
+  // Annars: jämför med ytorna i villkoren. Finns flera bäddar gäller den största, och entreprenören får förklara om måttet avser en annan.
+  const krav = fakta.yta ? [] : kravdaBaddytor(getVillkor().filter(x => x.grupp === "anlaggande"));
+  if (krav.length && l > 0 && b > 0) {
+    const storst = krav.reduce((x, y) => (y.yta > x.yta ? y : x));
+    if (l * b < storst.yta - 0.05)
+      add("yta", `Bädden är ${_fmt(l * b)} m², men villkor ${storst.v.nr} kräver ${krav.map(k => _fmt(k.yta)).join(" och ")} m²${storst.v.ok ? " och är markerat som uppfyllt" : ""}`,
+        [["badd_langd", "Bäddens mått"]]);
+  }
+
+  if (el.utf_avviker.checked && el.utf_enligt_beslut.checked && el.utf_enligt_tillverkare.checked && el.utf_placering.checked)
+    add("avviker", "Anläggningen är markerad som helt enligt beslut, tillverkare och situationsplan, men också som att den avviker", [["utf_avviker", "Utförande"]]);
 
   const avst = _num(el.spridning_hojd.value), gv = uppfyllt("gv_avstand");
   if (avst !== null && avst < 100 && gv && /minst (?:1|en) meter/i.test(gv.text))
@@ -2011,6 +2033,10 @@ function findMissing() {
       ? "tillståndsbeslutet är inläst men inte sparat – ladda upp det igen när du har nät"
       : "tillståndsbeslutet är inte uppladdat");
     missingGroups.push(document.getElementById("beslutFile").closest(".field-group"));
+  }
+  if (el.utf_avviker.checked && el.utf_avvikelser.value.trim().length < 3) {
+    problems.push("beskriv hur anläggningen avviker");
+    missingGroups.push(el.utf_avviker.closest(".field-group"));
   }
   const sprid = el.spridningssystem.value;
   [["platta_hojd", "Spridarplattans höjd", sprid === "Moduler på spridarplattor"], ["modul_hojd", "Modulens höjd", sprid.startsWith("Moduler")]].forEach(([n, namn, krav]) => {
