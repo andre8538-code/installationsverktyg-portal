@@ -36,6 +36,7 @@ const PHOTO_CATEGORIES = [
     { key: "spridningslager_ovanpa", label: "Spridningslager ovanpå rören" },
     { key: "oversta_lagret_frost", label: "Översta lagret / frostbrytande material" },
     { key: "badd_matt_tumstock", label: "Bäddens totala mått med tumstock" },
+    { key: "utslappsbadd_foto", label: "Utsläppsbädd innan övertäckning" },
   ]},
   { group: "Styrskåp och elutrustning", items: [
     { key: "styrskap_placering", label: "Styrskåpets placering" },
@@ -84,6 +85,10 @@ async function init() {
   window.addEventListener("online", () => { updateSyncBadge(); if (currentProfile) syncPending(); });
   window.addEventListener("offline", updateSyncBadge);
   setInterval(() => { if (navigator.onLine && currentProfile) syncPending(); }, 60000);
+
+  setInterval(autospara, 3000);
+  window.addEventListener("pagehide", autospara);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) autospara(); });
 
   await updateSyncBadge();
 
@@ -231,6 +236,8 @@ function wireStaticButtons() {
     }
   };
   document.getElementById("btnDeleteCertificate").onclick = onDeleteCertificate;
+  document.getElementById("btnRattelse").onclick = onSkapaRattelse;
+  document.getElementById("btnKontrollera").onclick = onKontrolleraIntyg;
   document.getElementById("btnSyncNow").onclick = syncPending;
   document.getElementById("btnGpsCapture").onclick = captureGPS;
 
@@ -394,6 +401,8 @@ async function onLogout() {
       `Vill du ändå logga ut?`);
     if (!ok) { updateSyncBadge(); return; }
   }
+  autospara();
+  autosparBas = null;
   await sb.auth.signOut();
 }
 
@@ -422,6 +431,9 @@ function showView(view) {
 // ==================================================================
 
 async function goToDashboard() {
+  autospara();
+  autosparBas = null;
+  autosparStatus("");
   showView("dashboard");
   document.getElementById("topbarUserName").textContent =
     currentProfile.full_name || currentUser.email;
@@ -436,6 +448,7 @@ async function goToDashboard() {
   }
 
   await loadCertificates();
+  visaAutosparade();
 }
 
 async function populateOrgFilter() {
@@ -448,12 +461,19 @@ async function populateOrgFilter() {
 async function loadCertificates() {
   let remote = [];
   if (navigator.onLine) {
-    let query = sb
-      .from("certificates")
-      .select("id, client_id, status, fastighetsbeteckning, kommun, installationsadress, anlaggningsdatum, updated_at, org_id")
-      .order("updated_at", { ascending: false });
-    if (currentOrgFilter) query = query.eq("org_id", currentOrgFilter);
-    const { data, error } = await query;
+    const hamta = () => {
+      let query = sb
+        .from("certificates")
+        .select("id, client_id, status, fastighetsbeteckning, kommun, installationsadress, anlaggningsdatum, updated_at, org_id" + (lasningFinns ? ", locked_at, version" : ""))
+        .order("updated_at", { ascending: false });
+      if (currentOrgFilter) query = query.eq("org_id", currentOrgFilter);
+      return query;
+    };
+    let { data, error } = await hamta();
+    if (error && error.code === "42703" && lasningFinns) {
+      lasningFinns = false; // databasen saknar migration 010: appen fungerar som förut, utan låsning
+      ({ data, error } = await hamta());
+    }
     if (error) console.error(error);
     remote = data || [];
   }
@@ -492,6 +512,8 @@ function renderCertificateList(list) {
   container.innerHTML = list.map(c => {
     let pillClass = c.status === "klar" ? "klar" : "";
     let pillText = c.status === "klar" ? "Klar" : "Utkast";
+    if (c.locked_at) { pillClass = "last"; pillText = "🔒 Låst"; }
+    if (c.version > 1) pillText += ` · v${c.version}`;
     if (c._pendingSync) { pillClass = "pending"; pillText = "Väntar på synk"; }
     return `
       <div class="cert-card" data-id="${c.id || ""}" data-client-id="${c.client_id || ""}">
@@ -508,7 +530,11 @@ function renderCertificateList(list) {
   }).join("");
 
   container.querySelectorAll(".cert-card").forEach(card => {
-    card.onclick = () => openEditor(card.dataset.id || null, card.dataset.clientId || null);
+    card.onclick = () => {
+      const auto = autosparade().find(a => (a.id && a.id === card.dataset.id) || (a.client_id === card.dataset.clientId));
+      if (auto && confirm(`Det finns ändringar från ${autosparTid(auto)} som inte är sparade.\n\nOK = fortsätt med dem\nAvbryt = öppna den sparade versionen (ändringarna ligger kvar i listan)`)) return fortsattAutosparad(auto);
+      openEditor(card.dataset.id || null, card.dataset.clientId || null);
+    };
   });
 }
 
@@ -889,6 +915,69 @@ function updateBaddYta() {
   else if (el.badd_langd.value || el.badd_bredd.value) el.matt_badd.value = "";
 }
 
+// ---------- Bäddar: visar bara frågorna som hör till vald efterföljande rening ----------
+// Intyg som markerades klara före ombyggnaden saknar form_version. De behåller alla sina gamla frågor.
+const gammaltFormular = () => _el().form_version.value !== "2";
+
+// Den bädd frågorna gäller: första delanläggningen som har en egen rening efter tanken
+function baddTyp() {
+  const el = _el();
+  return [1, ...(anl2Aktiv() ? [2] : [])].map(n => el[ANL_SLOT[n].efter].value).find(e => e && e !== EFTER_INGEN && e !== EFTER_GEMENSAM) || "";
+}
+
+function faltDolt(name) {
+  const x = _el()[name];
+  for (let p = x.closest ? x : x[0]; p && p.id !== "certForm"; p = p.parentElement) if (p.classList.contains("hidden")) return true;
+  return false;
+}
+
+function updateBaddar() {
+  const el = _el(), gammal = gammaltFormular(), typ = baddTyp();
+  const sys = el.spridningssystem.value, moduler = sys.startsWith("Moduler"), plattor = sys === "Moduler på spridarplattor";
+  const ingen = [el.anl_efter.value].includes(EFTER_INGEN) && !typ; // bara sluten tank
+  const badd1 = gammal || (!!typ && typ !== "Utsläppsbädd" && typ !== "Utsläpp direkt till dike");
+  const ubfraga = !gammal && badd1 && typ !== "Infiltration";
+  const ub = !gammal && (typ === "Utsläppsbädd" || (ubfraga && el.ub_finns.value === "Ja"));
+  const visa = {
+    gammal, ny: !gammal, ejvald: !gammal && !typ && !ingen, badd1, ubfraga, ub, ubblock: ubfraga || ub,
+    markbadd: typ === "Markbädd", dranering: gammal || typ !== "Infiltration",
+    moduler, plattor, ejplattor: !plattor, modulantal: gammal || moduler || typ === "Biomoduler / kompaktfilter",
+    utslapp: gammal || (!!typ && typ !== "Infiltration"),
+    gvavst: badd1 || typ === "Utsläppsbädd", gvror: gammal || el.gvror.value === "Ja",
+    gvrorniva: gammal || (arLast() && !!el.gvror_niva.value), // slogs ihop med gv_djup_cm
+  };
+  document.querySelectorAll("#certForm [data-visa]").forEach(e => e.classList.toggle("hidden", !e.dataset.visa.split(" ").every(v => visa[v])));
+  document.getElementById("badd1Rubrik").textContent = gammal ? "Recipient" : (typ === "Annat" ? "Bädd" : typ);
+  const iRor = el.gvror.value === "Ja";
+  document.getElementById("gvDjupLabel").textContent = iRor ? "Uppmätt grundvatten under markytan, i grundvattenröret" : "Uppmätt grundvatten under markytan";
+  document.getElementById("gvDjupHint").textContent = iRor ? "Mät från markytan ner till vattnet i röret." : "Djupet ni såg eller mätte när ni grävde.";
+  const forst = !gammal && typ === "Infiltration";
+  document.getElementById("markbaddLagerLabel").textContent = forst ? "Höjd förstärkningslager (om det finns)" : "Höjd markbäddslager";
+  document.getElementById("markbaddFraktionLabel").textContent = forst ? "Fraktion, förstärkningslager" : "Fraktion, markbäddslager";
+  document.getElementById("spridningHojdLabel").textContent = !gammal && typ === "Utsläppsbädd"
+    ? "Utsläppsbäddens botten över högsta grundvattenyta" : "Infiltrationsnivå över högsta grundvattenyta";
+}
+
+function updateUbYta() {
+  const el = _el(), l = _num(el.ub_langd.value), b = _num(el.ub_bredd.value);
+  el.ub_matt.value = l > 0 && b > 0 ? `${_fmt(l, 2)} × ${_fmt(b, 2)} m = ${_fmt(l * b)} m²` : "";
+}
+
+// Utkast från före ombyggnaden: för över svaren till de nya frågorna. Inget gammalt svar raderas.
+function uppgraderaUtkast(el) {
+  if (!gammaltFormular() || arLast() || (currentCertificate && currentCertificate.status === "klar")) return;
+  el.form_version.value = "2";
+  const satt = (n, v) => { const r = [...el[n]].find(x => x.value === v); if (r && !el[n].value) r.checked = true; };
+  const djup = _num(el.grundvatten_djup.value);
+  if (djup !== null && !el.gv_djup_cm.value) el.gv_djup_cm.value = _fmt(djup * 100, 0);
+  if (djup === null && el.gvror_niva.value) el.gv_djup_cm.value = el.gvror_niva.value;
+  if (el.badd_gummi.checked !== el.badd_utan_gummi.checked) satt("markbadd_tatning", el.badd_gummi.checked ? "Tät (gummiduk)" : "Otät");
+  const rec = [["rec_infiltration", "Infiltrerar i marken"], ["rec_oppet_dike", "Dike"], ["rec_tackt_dike", "Trumma eller täckt dike"], ["rec_sjo", "Sjö"], ["rec_back", "Bäck eller å"], ["rec_annat_cb", "Annat"]].filter(([n]) => el[n].checked);
+  if (rec.length === 1) satt("utslapp_till", rec[0][1]);
+  const annat = el.rec_annat_text.value.trim();
+  if (annat && !el.utslappspunkt.value.includes(annat)) el.utslappspunkt.value = [el.utslappspunkt.value.trim(), annat].filter(Boolean).join(", ");
+}
+
 // Äldre intyg har "5,5x2" i fritext – dela upp i längd och bredd
 function migrateBaddMatt(el) {
   if (el.badd_langd.value || el.badd_bredd.value || !el.matt_badd.value) return;
@@ -901,10 +990,8 @@ function updateGvBerakning() {
   const sys = (document.querySelector('input[name="spridningssystem"]:checked') || {}).value || "";
   const moduler = sys.startsWith("Moduler");
   const plattor = sys === "Moduler på spridarplattor";
-  document.getElementById("modulHojder").classList.toggle("hidden", !moduler);
-  el.platta_hojd.closest(".field-group").classList.toggle("hidden", !plattor);
+  updateBaddar();
   // Spridarplattor ersätter spridningslagret. Moduler direkt på sand/grus: frivilligt. Rör: krävs.
-  document.getElementById("spridningslagerWrap").classList.toggle("hidden", plattor);
   const req = document.getElementById("spridningslagerReq");
   req.classList.toggle("req", !moduler);
   req.classList.toggle("hidden", moduler);
@@ -915,21 +1002,29 @@ function updateGvBerakning() {
     : "Underkant spridningslager (+ över, − under mark)";
 
   const out = document.getElementById("gvBerakning");
-  const uk = _num(el.infil_uk_niva.value), gv = _num(el.gv_hogsta_niva.value);
+  const gv = _num(el.gv_hogsta_niva.value);
+  // Bara utsläppsbädd (t.ex. efter minireningsverk): räkna från dess botten
+  const baraUb = !gammaltFormular() && baddTyp() === "Utsläppsbädd";
+  const uk = _num(baraUb ? el.ub_uk_niva.value : el.infil_uk_niva.value);
   const modul = _num(el.modul_hojd.value) ?? 0, platta = plattor ? (_num(el.platta_hojd.value) ?? 0) : 0;
   out.className = "hint no-print";
-  if (!sys || uk === null || gv === null) {
-    out.textContent = "Välj spridningssystem och fyll i nivåerna, så räknas avståndet till grundvattnet ut.";
+  el.spridning_hojd.readOnly = false;
+  if (baraUb ? uk === null || gv === null : !sys || uk === null || gv === null) {
+    out.textContent = baraUb ? "Fyll i utsläppsbäddens botten och högsta grundvattennivå, så räknas avståndet ut."
+      : "Välj spridningssystem och fyll i nivåerna, så räknas avståndet till grundvattnet ut.";
     return;
   }
-  if (moduler && _num(el.modul_hojd.value) === null) { out.textContent = "Fyll i modulens höjd."; return; }
-  const infil = uk + (moduler ? platta + modul : 0);   // infiltrationsnivå, cm i förhållande till mark
+  if (!baraUb && plattor && _num(el.platta_hojd.value) === null) { out.textContent = "Fyll i spridarplattans höjd."; return; }
+  if (!baraUb && moduler && _num(el.modul_hojd.value) === null) { out.textContent = "Fyll i modulens höjd."; return; }
+  const infil = uk + (moduler && !baraUb ? platta + modul : 0);   // infiltrationsnivå, cm i förhållande till mark
   const avst = Math.round(infil - gv);
-  el.spridning_hojd.value = avst;
+  // Ett låst intyg visar det som låstes. Annars gäller alltid uträkningen, så att siffran inte kan skilja sig från nivåerna.
+  if (!arLast()) el.spridning_hojd.value = avst;
+  el.spridning_hojd.readOnly = true;
   const delar = moduler
     ? `${_fmt(uk, 0)}${plattor ? ` + ${_fmt(platta, 0)} (platta)` : ""} + ${_fmt(modul, 0)} (modul) = ${_fmt(infil, 0)} cm`
     : `${_fmt(infil, 0)} cm (underkant spridningslager)`;
-  const bas = `Infiltrationsnivå ${delar}. Avstånd till högsta grundvattennivå: ${_fmt(avst / 100, 2)} m.`;
+  const bas = `${baraUb ? `Utsläppsbäddens botten ${_fmt(uk, 0)} cm` : `Infiltrationsnivå ${delar}`}. Avstånd till högsta grundvattennivå: ${_fmt(avst / 100, 2)} m.`;
   // Ställer beslutet inget krav på avstånd (t.ex. utsläppsbädd efter minireningsverk) bedöms det inte
   const villkor = getVillkor();
   if (villkor.length && !villkor.some(v => v.typ === "gv_avstand")) {
@@ -944,9 +1039,9 @@ function updateGvBerakning() {
 // ---------- Rimlighetskontroll av enheter ----------
 // cm-fält där ett litet värde nästan alltid är meter, och m-fält där ett stort värde nästan alltid är cm
 const ENHET_CM = ["t1_inlopp_markytan", "t2_inlopp_markytan", "t3_inlopp_markytan", "gvror_niva", "spridning_hojd",
-  "spridningslager_hojd", "markbadd_hojd", "dranering_hojd"];
-const ENHET_CM_SIGNERAD = ["gv_hogsta_niva", "infil_uk_niva", "spridning_mark"];
-const ENHET_M = { grundvatten_djup: 10, gvror_avstand: 30, badd_langd: 50, badd_bredd: 50, spridning_langd: 50 };
+  "spridningslager_hojd", "markbadd_hojd", "dranering_hojd", "gv_djup_cm", "ub_hojd"];
+const ENHET_CM_SIGNERAD = ["gv_hogsta_niva", "infil_uk_niva", "spridning_mark", "ub_uk_niva"];
+const ENHET_M = { grundvatten_djup: 10, gvror_avstand: 30, badd_langd: 50, badd_bredd: 50, spridning_langd: 50, ub_langd: 50, ub_bredd: 50 };
 
 function kollaEnhet(input) {
   const n = input.name, v = _num(input.value);
@@ -975,7 +1070,15 @@ function wireBaddOchGv() {
   });
   ["baddLangd", "baddBredd"].forEach(id => document.getElementById(id).addEventListener("input", updateBaddYta));
   ["infilUk", "gvHogsta", "plattaHojd", "modulHojd"].forEach(id => document.getElementById(id).addEventListener("input", updateGvBerakning));
-  document.querySelectorAll('input[name="spridningssystem"]').forEach(r => r.addEventListener("change", updateGvBerakning));
+  form.elements.ub_uk_niva.addEventListener("input", updateGvBerakning);
+  document.querySelectorAll('input[name="spridningssystem"], input[name="ub_finns"], input[name="gvror"]').forEach(r => r.addEventListener("change", updateGvBerakning));
+  ["ub_langd", "ub_bredd"].forEach(n => form.elements[n].addEventListener("input", updateUbYta));
+  // Förankringsbedömningen läser det uppmätta djupet i meter
+  form.elements.gv_djup_cm.addEventListener("input", () => {
+    const v = _num(form.elements.gv_djup_cm.value), m = form.elements.grundvatten_djup;
+    m.value = v === null ? "" : String(Math.round(v) / 100);
+    m.dispatchEvent(new Event("input", { bubbles: true }));
+  });
 }
 
 // ---------- Typ av mark: lista + "Annat" med egen text ----------
@@ -1018,8 +1121,10 @@ function wireTypMark() {
   });
 }
 
-async function openEditor(id, clientId) {
+async function openEditor(id, clientId, auto) {
+  autosparBas = null; // ingen autosparning medan formuläret fylls
   const form = document.getElementById("certForm");
+  lasUppFormular(form);
   form.reset();
   setTimeout(updateGvBerakning, 0);
   setTypMark(form, "");
@@ -1039,6 +1144,11 @@ async function openEditor(id, clientId) {
     const { data, error } = await sb.from("certificates").select("*").eq("id", id).single();
     if (error) { alert("Kunde inte hämta intyget: " + error.message); return; }
     currentCertificate = data;
+    if (auto && data.locked_at) {
+      taBortAutospar(auto.client_id); auto = null;
+      alert("Intyget är låst, så de osparade ändringarna kan inte användas. Skapa en rättelse om något är fel.");
+    }
+    if (auto) Object.assign(data, { form_data: auto.form_data, signature_data: auto.signature_data });
     populateFormData(form, data.form_data || {});
     migrateOldFields(form, data.form_data || {});
     if (data.signature_data) drawSigFromDataUrl(data.signature_data);
@@ -1055,6 +1165,7 @@ async function openEditor(id, clientId) {
     const pending = await idbGetAll("pending_certificates");
     const rec = pending.find(p => p.client_id === clientId);
     if (!rec) { alert("Hittade inte det lokalt sparade intyget."); return; }
+    if (auto) Object.assign(rec, { form_data: auto.form_data, signature_data: auto.signature_data });
     currentCertificate = { id: null, client_id: clientId, org_id: rec.org_id, form_data: rec.form_data, signature_data: rec.signature_data || null, status: rec.status || "utkast" };
     populateFormData(form, rec.form_data || {});
     migrateOldFields(form, rec.form_data || {});
@@ -1071,8 +1182,14 @@ async function openEditor(id, clientId) {
       status: "utkast",
     };
     document.getElementById("btnDeleteCertificate").classList.add("hidden");
-    restoreAnlaggning(form, {});
-    await prefillInstallator(form).catch(e => console.warn("Kunde inte förifylla installatör", e));
+    if (auto) {
+      Object.assign(currentCertificate, { client_id: auto.client_id, org_id: auto.org_id, form_data: auto.form_data, signature_data: auto.signature_data });
+      populateFormData(form, auto.form_data);
+      migrateOldFields(form, auto.form_data);
+      updateGpsStatus();
+    } else restoreAnlaggning(form, {});
+    if (!auto) { form.elements.form_version.value = "2"; updateGvBerakning(); }
+    if (!auto) await prefillInstallator(form).catch(e => console.warn("Kunde inte förifylla installatör", e));
   }
 
   currentPendingPhotos = (await idbGetAll("pending_photos").catch(() => []))
@@ -1087,11 +1204,14 @@ async function openEditor(id, clientId) {
   updateKommunMail();
   resetGeneratedPdf();
   renderPhotoThumbnails();
+  visaLas();
   showView("editor");
   // Nu syns rutan och har en storlek: ge canvasen rätt mått och rita sparad signatur
   sizeSigCanvas();
   if (currentCertificate.signature_data && !sigDirty && !sigCleared) drawSigFromDataUrl(currentCertificate.signature_data);
   window.scrollTo(0, 0);
+  startaAutospar(auto);
+  sakraPdf();
 }
 
 function collectFormData(form) {
@@ -1129,7 +1249,13 @@ function populateFormData(form, data) {
 }
 
 async function saveCertificate(markDone) {
+  if (arLast()) return;
+  if (markDone && lasningFinns) {
+    if (!currentSignatureData()) { alert("Skriv under intyget innan du låser det."); return; }
+    if (!confirm("Intyget låses nu med datum och tid.\n\nDärefter kan varken svar, foton eller underskrift ändras. Blir något fel skapar du en rättelse, och då finns det låsta intyget kvar.\n\nVill du låsa intyget?")) return;
+  }
   const form = document.getElementById("certForm");
+  autospara(); // stängs sidan mitt i sparandet finns allt kvar
   const formData = collectFormData(form);
 
   if (!currentCertificate.client_id) currentCertificate.client_id = generateUUID();
@@ -1151,6 +1277,8 @@ async function saveCertificate(markDone) {
     updated_at: new Date().toISOString(),
   };
 
+  if (markDone && lasningFinns) koaLasning(payload.client_id);
+
   if (navigator.onLine) {
     const { data, error } = await sb
       .from("certificates")
@@ -1158,8 +1286,18 @@ async function saveCertificate(markDone) {
       .select()
       .single();
 
+    if (arLasfel(error)) {
+      taBortLasning(payload.client_id);
+      await idbPut("pending_certificates", payload); // inget går förlorat: synken gör en rättelse av ändringarna
+      taBortAutospar(payload.client_id);
+      sigDirty = false;
+      await syncPending();
+      await goToDashboard();
+      return;
+    }
     if (error) {
       await idbPut("pending_certificates", payload);
+      taBortAutospar(payload.client_id);
       alert("Kunde inte nå servern — intyget sparades lokalt på enheten och synkas automatiskt senare.");
       sigDirty = false;
       await updateSyncBadge();
@@ -1168,18 +1306,29 @@ async function saveCertificate(markDone) {
     }
 
     currentCertificate = data;
+    taBortAutospar(payload.client_id);
     await idbDelete("pending_certificates", payload.client_id).catch(() => {});
     sigDirty = false;
     await updateSyncBadge();
+    if (markDone && lasningFinns) {
+      const id = data.id;
+      await syncPending(); // skickar upp ev. köade foton och låser sedan
+      await openEditor(id);
+      if (arLast()) alert("Intyget är låst. PDF:en till kommunen finns längst ner.");
+      else alert("Intyget är sparat, men inte låst ännu. Det låses så snart alla foton är uppladdade.");
+      return;
+    }
     alert(markDone ? "Intyg markerat som klart och sparat." : "Sparat.");
     await goToDashboard();
     syncPending(); // synka ev. köade foton för detta intyg nu när det har ett server-id
   } else {
     await idbPut("pending_certificates", payload);
+    taBortAutospar(payload.client_id);
     currentCertificate = { ...currentCertificate, ...payload };
     sigDirty = false;
     await updateSyncBadge();
-    alert("Ingen uppkoppling — intyget sparades lokalt på enheten och synkas automatiskt när du har internet igen.");
+    alert("Ingen uppkoppling — intyget sparades lokalt på enheten och synkas automatiskt när du har internet igen."
+      + (markDone && lasningFinns ? " Då låses det också." : ""));
     await goToDashboard();
   }
 }
@@ -1201,10 +1350,13 @@ async function saveDraftSilently() {
     .select()
     .single();
   if (error) throw error;
+  taBortAutospar(data.client_id);
   currentCertificate = data;
+  autosparBas = JSON.stringify([formData, data.signature_data || null]); // underskriften sparas inte här
 }
 
 async function onDeleteCertificate() {
+  if (arLast()) return taBortLastIntyg();
   if (!confirm("Ta bort detta intyg permanent? Detta går inte att ångra.")) return;
   const beslutPath = document.getElementById("certForm").elements.beslut_path.value;
   if (beslutPath) sb.storage.from(PHOTO_BUCKET).remove([beslutPath]).catch(() => {});
@@ -1214,6 +1366,8 @@ async function onDeleteCertificate() {
     if (error) { alert("Kunde inte ta bort: " + error.message); return; }
   }
   if (currentCertificate.client_id) {
+    taBortAutospar(currentCertificate.client_id);
+    taBortLasning(currentCertificate.client_id);
     await idbDelete("pending_certificates", currentCertificate.client_id).catch(() => {});
     const pendingPhotos = await idbGetAll("pending_photos").catch(() => []);
     await Promise.all(
@@ -1383,7 +1537,7 @@ function wireAnlaggning() {
     el[S.typ].addEventListener("change", () => refreshAnlSelects(undefined, n));
     el[S.fab].addEventListener("change", () => { el[S.mod].value = ""; refreshAnlSelects(undefined, n); });
     el[S.mod].addEventListener("change", () => onAnlModellChanged(n));
-    el[S.efter].addEventListener("change", () => renderKontroll(n));
+    el[S.efter].addEventListener("change", () => { renderKontroll(n); updateGvBerakning(); });
     el[S.annat].addEventListener("input", () => onAnlModellChanged(n));
     el[S.vatten].addEventListener("change", () => renderKontroll(n));
     el[S.ny].addEventListener("change", () => {
@@ -1477,6 +1631,7 @@ function setKontrollState(id, val, n = 1) {
 }
 
 function renderKontroll(n = 1) {
+  updateBaddar();
   if (typeof n !== "number") n = 1;
   const S = ANL_SLOT[n], el = _el();
   const box = document.getElementById(S.list);
@@ -1762,6 +1917,8 @@ function migrateOldFields(form, data) {
   updateGvBerakning();
   setTypMark(form, (data || {}).typ_mark);
   restoreAnlaggning(form, data || {});
+  uppgraderaUtkast(el);
+  updateGvBerakning();
   if (!el.kommun_epost.value) {
     el.kommun_epost.value = KOMMUN_EPOST[(el.kommun.value || "").trim().toLowerCase()] || "";
   }
@@ -1824,19 +1981,35 @@ function kommunMailBody() {
 // skrivs ut i intyget. Bara säkra krockar tas med, annars slutar man läsa dem.
 function _json(v) { try { return JSON.parse(v || "{}") || {}; } catch { return {}; } }
 
+// Bäddytor som villkoren kräver, t.ex. "en modulmarkbädd på minst 24 m²". Högstmått och "per m²" räknas inte.
+function kravdaBaddytor(villkor) {
+  const ytor = []; // största först, och samma yta nämnd två gånger räknas som en bädd
+  villkor.forEach(v => {
+    for (const m of v.text.matchAll(/(?:bädd|infiltration)([^.;•]{0,70}?)(\d+(?:[.,]\d+)?)\s*(?:m[²2]|kvm|kvadratmeter)(?!\s*(?:per|\/)|\d)/gi)) {
+      if (!/högst|max|liter|avstånd/i.test(m[1])) ytor.push({ yta: parseFloat(m[2].replace(",", ".")), v });
+    }
+  });
+  return ytor.sort((a, b) => b.yta - a.yta).filter((y, i, alla) => !i || alla[i - 1].yta !== y.yta);
+}
+
+// En förklaring måste bestå av ord, inte bara frågetecken eller streck
+const arForklaring = t => (String(t || "").match(/\p{L}/gu) || []).length >= 3;
+
 function findKrockar() {
   const el = _el(), ut = [];
   const fakta = _json(el.beslut_fakta_json.value);
   const v = getVillkor().filter(x => x.grupp === "anlaggande" && x.ok);
   const uppfyllt = typ => v.find(x => x.typ === typ);
   const nr = x => (x ? `, men villkor ${x.nr} är markerat som uppfyllt` : "");
-  const add = (id, text) => ut.push({ id, text });
+  const add = (id, text, falt = []) => ut.push({ id, text, falt }); // falt = frågorna som krockar
 
   if (el.ror_fackmannamassigt.value === "Nej") add("ror", "Rörledningarna är inte fackmannamässigt lagda" + nr(uppfyllt("fackmanna")));
   const vent = uppfyllt("ventilation");
   if (el.ventilation_verifierad.value === "Nej" && vent) add("ventilation", "Ventilationen är inte verifierad" + nr(vent));
-  if (el.sa_luftning.value === "Över tak" && ["t1_ventilerad", "t2_ventilerad", "t3_ventilerad"].some(n => el[n].value === "Nej"))
-    add("luftning", "Luftningen är angiven över tak, men en tanks tilloppsledning är inte ventilerad över tak");
+  const ejTak = [1, 2, 3].filter(n => el[`t${n}_ventilerad`].value === "Nej");
+  if (el.sa_luftning.value === "Över tak" && ejTak.length)
+    add("luftning", `Tank ${ejTak.join(" och ")}: "Tilloppsledning ventilerad över tak" är Nej, men "Luftning av slamavskiljare/reningsverk" är Över tak`,
+      [...ejTak.map(n => [`t${n}_ventilerad`, `Tank ${n}`]), ["sa_luftning", "Luftning"]]);
 
   const larm = v.find(x => x.typ === "larm" && /pump/i.test(x.text));
   const ingenPump = /^Ingen pump/.test(el.pump_placering.value);
@@ -1848,13 +2021,70 @@ function findKrockar() {
   if (vatten.length && fakta.wc === true && !harWc) add("wc", "Beslutet gäller även toalettvatten, men intyget anger bara BDT");
   if (vatten.length && fakta.wc === false && harWc) add("wc", "Beslutet gäller bara BDT-vatten, men intyget anger WC");
 
-  const l = _num(el.badd_langd.value), b = _num(el.badd_bredd.value);
-  if (fakta.yta && l > 0 && b > 0 && l * b < fakta.yta * 0.9)
-    add("yta", `Bädden är ${_fmt(l * b)} m², men beslutet anger ${_fmt(fakta.yta)} m²`);
+  const ny = !gammaltFormular(), typ = baddTyp(), harUb = !faltDolt("ub_langd");
+  const matt = (n, m) => { const x = _num(el[n].value), y = _num(el[m].value); return !faltDolt(n) && x > 0 && y > 0 ? x * y : null; };
+  const yta1 = matt("badd_langd", "badd_bredd"), yta2 = matt("ub_langd", "ub_bredd");
+  const anlVillkor = getVillkor().filter(x => x.grupp === "anlaggande");
+  const krav = kravdaBaddytor(anlVillkor), ok = x => (x.v.ok ? " och är markerat som uppfyllt" : "");
+  const huvud = faltDolt("badd_langd") ? yta2 : yta1; // bara utsläppsbädd: den är huvudbädden
+  const falt = faltDolt("badd_langd") ? [["ub_langd", "Utsläppsbäddens mått"]] : [["badd_langd", "Bäddens mått"]];
+  if (huvud !== null && fakta.yta) {
+    if (huvud < fakta.yta * 0.9) add("yta", `Bädden är ${_fmt(huvud)} m², men beslutet anger ${_fmt(fakta.yta)} m²`, falt);
+  } else if (huvud !== null && krav.length && huvud < krav[0].yta - 0.05) {
+    const alla = ny ? _fmt(krav[0].yta) : krav.map(k => _fmt(k.yta)).join(" och ");
+    add("yta", `Bädden är ${_fmt(huvud)} m², men villkor ${krav[0].v.nr} kräver ${alla} m²${ok(krav[0])}`, falt);
+  }
+  const huv = anlVillkor.find(x => x.ok && /spridarrör[^.;•]{0,60}luftningsrör/i.test(x.text));
+  if (huv && [1, 2].some(n => currentKontrollpunkter(n).some(k => k.id === "e_luftning") && getKontrollState(n).e_luftning === "na"))
+    add("luftningsror", `Luftningsrör på spridarrören är markerat som ej aktuellt, men villkor ${huv.nr} kräver det och är markerat som uppfyllt`);
+  if (ny) {
+    if (yta1 !== null && yta2 !== null && krav.length > 1 && yta2 < krav[1].yta - 0.05)
+      add("yta2", `Utsläppsbädden är ${_fmt(yta2)} m², men villkor ${krav[1].v.nr} kräver ${_fmt(krav[1].yta)} m²${ok(krav[1])}`, [["ub_langd", "Utsläppsbäddens mått"]]);
 
-  const avst = _num(el.spridning_hojd.value), gv = uppfyllt("gv_avstand");
+    // Vilken sorts bädd beslutet beskriver
+    const utf = anlVillkor.filter(x => x.typ === "utformning"), namner = re => utf.find(x => re.test(x.text));
+    const mb = namner(/markbädd/i), inf = namner(/infiltration(?!srör)/i), ubv = namner(/utsläppsbädd/i);
+    if (typ === "Infiltration" && mb && !inf) add("baddtyp", `Infiltration är vald, men villkor ${mb.nr} säger markbädd`, [["anl_efter", "Efterföljande rening"]]);
+    if (typ === "Markbädd" && inf && !mb) add("baddtyp", `Markbädd är vald, men villkor ${inf.nr} säger infiltration`, [["anl_efter", "Efterföljande rening"]]);
+    if (typ && !harUb && el.ub_finns.value !== "Ja" && (typ === "Infiltration" || el.ub_finns.value === "Nej") && (ubv || (typ !== "Infiltration" && krav.length > 1)))
+      add("ub", ubv ? `Ingen utsläppsbädd är angiven, men villkor ${ubv.nr} nämner en` : `Ingen utsläppsbädd är angiven, men beslutet kräver två bäddar (${krav.map(k => _fmt(k.yta)).join(" och ")} m²)`,
+        faltDolt("ub_finns") ? [["anl_efter", "Efterföljande rening"]] : [["ub_finns", "Utsläppsbädd"]]);
+
+    // Ledningen ska ligga i spridningslagret, eller ovanpå modulerna
+    const led = _num(el.spridning_mark.value), uk = _num(el.infil_uk_niva.value), sys = el.spridningssystem.value;
+    if (!faltDolt("spridning_mark") && led !== null && uk !== null && sys) {
+      const mod = sys.startsWith("Moduler"), h = mod ? null : _num(el.spridningslager_hojd.value);
+      const min = uk + (mod ? (_num(el.modul_hojd.value) ?? 0) + (sys === "Moduler på spridarplattor" ? _num(el.platta_hojd.value) ?? 0 : 0) : 0);
+      const text = led < min ? `under ${mod ? "modulernas överkant" : "spridningslagrets underkant"} (${_fmt(min, 0)} cm)` : h !== null && led > min + h ? `ovanför spridningslagret (${_fmt(min, 0)} till ${_fmt(min + h, 0)} cm)` : "";
+      if (text) add("ledning", `Spridningsledningarna ligger på ${_fmt(led, 0)} cm, vilket är ${text}`, [["spridning_mark", "Spridningsledningar"], ["infil_uk_niva", "Underkant"]]);
+    }
+  }
+
+  if (el.utf_avviker.checked && el.utf_enligt_beslut.checked && el.utf_enligt_tillverkare.checked && el.utf_placering.checked)
+    add("avviker", "Anläggningen är markerad som helt enligt beslut, tillverkare och situationsplan, men också som att den avviker", [["utf_avviker", "Utförande"]]);
+
+  const avst = faltDolt("spridning_hojd") ? null : _num(el.spridning_hojd.value), gv = uppfyllt("gv_avstand");
   if (avst !== null && avst < 100 && gv && /minst (?:1|en) meter/i.test(gv.text))
     add("gv", `Avståndet till högsta grundvattennivå är ${_fmt(avst, 0)} cm${nr(gv)}`);
+
+  if (avst !== null && avst <= 0 && !ut.some(k => k.id === "gv"))
+    add("gvbadd", `Bäddens botten ligger ${avst < 0 ? `${_fmt(-avst, 0)} cm under` : "i nivå med"} högsta grundvattennivå`, [["gv_hogsta_niva", "Högsta grundvattennivå"]]);
+
+  // Tanken mot grundvattnet, och förankringen som är ibockad mot den som är angiven
+  [1, ...(anl2Aktiv() ? [2] : [])].filter(n => !utanNyTank(n)).forEach(n => {
+    const S = ANL_SLOT[n], m = anlModell(el[S.fab].value, el[S.mod].value), fb = forankringsBedomning(n);
+    if (fb && fb.overGrans)
+      add(`gvtank${n}`, `Tank ${n}: grundvattnet kan stå högre än tillverkarens gräns, ${m.gv_max_mm} mm över tankens botten`,
+        [["gv_hogsta_niva", "Högsta grundvattennivå"], [`t${n}_inlopp_markytan`, `Tank ${n}, inlopp från markytan`]]);
+    const st = getKontrollState(n), punkt = currentKontrollpunkter(n).find(k => /forankring/.test(k.id) && st[k.id] === "ok");
+    const annan = ["gjuten_platta", "balkar", "jordankare", "annat_cb"].some(x => el[`t${n}_${x}`].checked);
+    if (punkt && /förankringsplattor/.test(punkt.text) && !/duk/.test(punkt.text) && el[`t${n}_textilsvepning`].checked && !annan)
+      add(`forankring${n}`, `Tank ${n}: förankringsplattor är avbockade enligt anvisningen, men förankringen är angiven som textilsvepning`, [[`t${n}_textilsvepning`, `Tank ${n}, förankring`]]);
+  });
+
+  const dag = { b: el.beslutsdatum.value, a: el.anlaggningsdatum.value, i: el.bruksdatum.value };
+  if (dag.b && dag.a && dag.a < dag.b) add("datum", `Anläggningen är utförd ${dag.a}, före beslutet ${dag.b}`, [["anlaggningsdatum", "Anläggningsdatum"], ["beslutsdatum", "Beslutsdatum"]]);
+  if (dag.a && dag.i && dag.i < dag.a) add("bruksdatum", `Anläggningen togs i bruk ${dag.i}, före anläggningsdatum ${dag.a}`, [["bruksdatum", "Bruksdatum"]]);
 
   if (!el.gps_lat.value.trim() || !el.gps_lng.value.trim()) add("gps", "GPS-position för anläggningen saknas");
   return ut;
@@ -1886,6 +2116,17 @@ function renderKrockar() {
       resetGeneratedPdf();
     };
     box.appendChild(rad);
+    k.falt.forEach(([namn, text]) => {
+      const knapp = document.createElement("button");
+      knapp.type = "button"; knapp.className = "btn-ghost"; knapp.textContent = `Gå till ${text}`;
+      knapp.style.cssText = "margin:0 0.5rem 0.6rem 0;";
+      knapp.onclick = () => {
+        const fg = document.querySelector(`#certForm [name="${namn}"]`).closest(".field-group");
+        fg.classList.add("missing");
+        fg.scrollIntoView({ behavior: "smooth", block: "center" });
+      };
+      box.appendChild(knapp);
+    });
   });
 }
 
@@ -1955,6 +2196,17 @@ function findMissing() {
       : "tillståndsbeslutet är inte uppladdat");
     missingGroups.push(document.getElementById("beslutFile").closest(".field-group"));
   }
+  if (el.utf_avviker.checked && !arForklaring(el.utf_avvikelser.value)) {
+    problems.push("beskriv hur anläggningen avviker");
+    missingGroups.push(el.utf_avviker.closest(".field-group"));
+  }
+  const sprid = el.spridningssystem.value;
+  [["platta_hojd", "Spridarplattans höjd", sprid === "Moduler på spridarplattor"], ["modul_hojd", "Modulens höjd", sprid.startsWith("Moduler")]].forEach(([n, namn, krav]) => {
+    if (krav && !faltDolt(n) && _num(el[n].value) === null) {
+      problems.push(`${namn} saknas`);
+      missingGroups.push(el[n].closest(".field-group"));
+    }
+  });
   const anl = getVillkor().filter(v => v.grupp === "anlaggande");
   if (anl.length) {
     const notOk = anl.filter(v => !v.ok && !isInlamningsVillkor(v) && !isInfoVillkor(v)).map(v => v.nr);
@@ -1968,7 +2220,7 @@ function findMissing() {
   krockarVisade = true;
   renderKrockar();
   const forklaring = _json(el.krockar_json.value);
-  const oforklarade = findKrockar().filter(k => (forklaring[k.id] || "").trim().length < 3);
+  const oforklarade = findKrockar().filter(k => !arForklaring(forklaring[k.id]));
   if (oforklarade.length) {
     oforklarade.forEach(k => problems.push(`rätta eller förklara: ${k.text}`));
     missingGroups.push(document.getElementById("krockWrap"));
@@ -2156,6 +2408,7 @@ async function handlePhotoUpload(categoryKey, inputEl) {
 }
 
 async function uploadOnePhoto(categoryKey, file) {
+  if (arLast()) return;
   const compressedBlob = await compressImage(file, 1600, 0.75);
   const photoClientId = generateUUID();
 
@@ -2218,6 +2471,7 @@ async function uploadPhotoDirect(photoClientId, categoryKey, blob) {
 }
 
 async function deletePhoto(photoId) {
+  if (arLast()) return;
   const photo = currentPhotos.find(p => p.id === photoId);
   if (!photo) return;
   if (!confirm("Ta bort detta foto?")) return;
@@ -2256,6 +2510,208 @@ function compressImage(file, maxDim, quality) {
     img.onerror = reject;
     reader.readAsDataURL(file);
   });
+}
+
+// ==================================================================
+// AUTOSPARNING
+// Det som fylls i sparas på enheten var tredje sekund och när sidan lämnas.
+// Först vid Spara utkast skickas det till databasen, så att en annan enhets
+// version aldrig skrivs över i bakgrunden.
+// ==================================================================
+
+let autosparBas = null; // formulärets innehåll när det öppnades eller senast sparades. null = av
+
+const autosparNyckel = () => `intyg_autospar_${currentUser ? currentUser.id : ""}`;
+const autosparade = () => { try { return JSON.parse(localStorage.getItem(autosparNyckel())) || []; } catch { return []; } };
+const autosparTid = (a) => new Date(a.tid).toLocaleString("sv-SE", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+
+function autosparStatus(text, fel) {
+  const el = document.getElementById("autosparStatus");
+  el.textContent = text || "Avloppsanläggning";
+  el.style.color = fel ? "#ffb4a8" : "";
+}
+
+function taBortAutospar(clientId) {
+  autosparBas = null;
+  try { localStorage.setItem(autosparNyckel(), JSON.stringify(autosparade().filter(a => a.client_id !== clientId))); } catch (e) { console.warn(e); }
+}
+
+const autosparInnehall = () => JSON.stringify([collectFormData(document.getElementById("certForm")), currentSignatureData()]);
+
+function startaAutospar(auto) {
+  autosparStatus("");
+  if (arLast()) return;
+  if (auto) { autosparBas = "återställt"; return; }
+  // Vänta tills uträkningar vid öppning är klara, så att de inte räknas som ändringar
+  const c = currentCertificate;
+  setTimeout(() => {
+    if (currentCertificate === c && autosparBas === null && !document.getElementById("view-editor").classList.contains("hidden")) autosparBas = autosparInnehall();
+  }, 200);
+}
+
+function autospara() {
+  if (autosparBas === null || !currentUser || !currentCertificate || arLast()) return;
+  const nu = autosparInnehall();
+  if (nu === autosparBas) return;
+  const [form_data, signature_data] = JSON.parse(nu), c = currentCertificate, tid = new Date();
+  try {
+    localStorage.setItem(autosparNyckel(), JSON.stringify([
+      { client_id: c.client_id, id: c.id || null, org_id: c.org_id, bas: c.updated_at || null, form_data, signature_data, tid: tid.toISOString() },
+      ...autosparade().filter(a => a.client_id !== c.client_id)]));
+    autosparBas = nu;
+    autosparStatus(`Autosparat ${tid.toLocaleTimeString("sv-SE", { hour: "2-digit", minute: "2-digit" })}`);
+  } catch (e) {
+    console.warn("Autosparning misslyckades", e);
+    autosparStatus("Autosparas inte!", true);
+  }
+}
+
+async function fortsattAutosparad(a) {
+  if (a.id) {
+    if (!navigator.onLine) { alert("Intyget behöver hämtas från servern. Försök igen när du har nät. Dina ändringar ligger kvar."); return; }
+    const { data, error } = await sb.from("certificates").select("id, updated_at").eq("id", a.id).maybeSingle();
+    if (error) { alert("Kunde inte hämta intyget: " + error.message); return; }
+    if (!data) a = { ...a, id: null }; // borttaget på servern: blir ett nytt intyg
+    else if (a.bas && Date.parse(data.updated_at) !== Date.parse(a.bas)
+      && !confirm("Intyget har sparats på nytt efter att du gjorde ändringarna, kanske på en annan enhet.\n\nVill du ändå fortsätta med dina ändringar? När du sparar ersätter de den andra versionen.")) return;
+  }
+  const koad = !a.id && (await idbGetAll("pending_certificates").catch(() => [])).some(p => p.client_id === a.client_id);
+  await openEditor(a.id, koad ? a.client_id : null, a);
+}
+
+function visaAutosparade() {
+  const box = document.getElementById("autosparLista");
+  box.innerHTML = "";
+  autosparade().filter(a => !currentOrgFilter || a.org_id === currentOrgFilter).forEach(a => {
+    const rad = document.createElement("div"), text = document.createElement("span"), knappar = document.createElement("div");
+    rad.className = "infobox"; rad.style.marginBottom = "0.8rem"; knappar.className = "las-knappar";
+    text.textContent = `Inte sparat: ${a.form_data.fastighetsbeteckning || "intyg utan fastighet"}, ${autosparTid(a)}. Finns bara på den här enheten.`;
+    [["Fortsätt", () => fortsattAutosparad(a)],
+      ["Släng", () => { if (confirm("Släng de osparade ändringarna? Det går inte att ångra.")) { taBortAutospar(a.client_id); visaAutosparade(); } }]].forEach(([namn, fn]) => {
+      const k = document.createElement("button");
+      k.type = "button"; k.className = "btn-ghost"; k.textContent = namn; k.onclick = fn; knappar.appendChild(k);
+    });
+    rad.append(text, knappar); box.appendChild(rad);
+  });
+}
+
+// ==================================================================
+// LÅSNING AV KLARA INTYG
+// Själva spärren sitter i databasen (SQL/010_lasning.sql). Det här är bara
+// gränssnittet, så det gör inget om någon kringgår det i webbläsaren.
+// ==================================================================
+
+let lasningFinns = true; // blir false om databasen saknar migration 010
+const LASKO = "intyg_att_lasa";
+
+const arLast = () => !!(currentCertificate && currentCertificate.locked_at);
+const arLasfel = (error) => !!error && error.code === "IL001";
+const lasko = () => { try { return JSON.parse(localStorage.getItem(LASKO)) || []; } catch { return []; } };
+const koaLasning = (clientId) => localStorage.setItem(LASKO, JSON.stringify([...new Set([...lasko(), clientId])]));
+const taBortLasning = (clientId) => localStorage.setItem(LASKO, JSON.stringify(lasko().filter(x => x !== clientId)));
+const lasTid = (iso) => new Date(iso).toLocaleString("sv-SE", { timeZone: "Europe/Stockholm" });
+const kontrollkod = (hash) => (hash || "").slice(0, 16).toUpperCase().replace(/(.{4})(?=.)/g, "$1-");
+
+async function lasKoade() {
+  if (!lasningFinns) return;
+  for (const clientId of lasko()) {
+    const kvar = [
+      ...(await idbGetAll("pending_certificates")).filter(p => p.client_id === clientId),
+      ...(await idbGetAll("pending_photos")).filter(p => p.certificate_client_id === clientId),
+    ];
+    if (kvar.length) continue;
+    const { data: rad, error: e1 } = await sb.from("certificates").select("id, status").eq("client_id", clientId).maybeSingle();
+    if (e1) continue;
+    if (!rad || rad.status !== "klar") { taBortLasning(clientId); continue; }
+    const { data, error } = await sb.rpc("lock_certificate", { p_id: rad.id });
+    if (error) {
+      console.warn("Kunde inte låsa intyg", clientId, error.message);
+      if (error.code === "IL003") { taBortLasning(clientId); alert("Intyget kunde inte låsas: " + error.message); }
+      continue;
+    }
+    taBortLasning(clientId);
+    if (currentCertificate && currentCertificate.client_id === clientId) currentCertificate = data;
+  }
+}
+
+// Ett köat intyg har hunnit låsas på en annan enhet. Ändringarna blir en rättelse i stället för att försvinna.
+async function gorRattelseAvKoat(cert) {
+  const { data: last, error: e1 } = await sb.from("certificates").select("id").eq("client_id", cert.client_id).single();
+  if (e1) throw e1;
+  const { data: nyttId, error: e2 } = await sb.rpc("create_revision", { p_id: last.id });
+  if (e2) throw e2;
+  const { data: ny, error: e3 } = await sb.from("certificates").select("id, client_id, locked_at").eq("id", nyttId).single();
+  if (e3) throw e3;
+  if (ny.locked_at) throw new Error("Rättelsen är också låst"); // ligger kvar i kön, inget skrivs över
+  const { client_id, org_id, created_by, ...andringar } = cert;
+  const { error: e4 } = await sb.from("certificates").update({ ...andringar, status: "utkast", signature_data: null }).eq("id", nyttId);
+  if (e4) throw e4;
+  for (const foto of (await idbGetAll("pending_photos")).filter(p => p.certificate_client_id === client_id)) {
+    await idbPut("pending_photos", { ...foto, certificate_client_id: ny.client_id });
+  }
+  taBortLasning(client_id);
+  await idbDelete("pending_certificates", client_id);
+  alert(`Intyget för ${cert.fastighetsbeteckning || "fastigheten"} var redan låst. Dina ändringar är sparade som en rättelse. Öppna den, kontrollera och skriv under på nytt.`);
+}
+
+function lasUppFormular(form) {
+  form.classList.remove("last");
+  form.querySelectorAll("[data-las]").forEach(el => { el.disabled = false; delete el.dataset.las; });
+}
+
+function visaLas() {
+  const form = document.getElementById("certForm"), last = arLast(), c = currentCertificate;
+  lasUppFormular(form);
+  form.classList.toggle("last", last);
+  if (last) {
+    populateFormData(form, c.form_data || {});
+    updateBaddar(); // omräkningar och ifyllda standardvärden vid öppning får inte synas i ett låst intyg
+    form.querySelectorAll("input, select, textarea").forEach(el => { if (!el.disabled) { el.disabled = true; el.dataset.las = "1"; } });
+  }
+  const info = document.getElementById("lasInfo");
+  info.classList.toggle("hidden", !last && !(c.version > 1));
+  document.getElementById("lasText").textContent = last
+    ? `🔒 Låst ${lasTid(c.locked_at)}${c.locked_by_name ? " av " + c.locked_by_name : ""}. Version ${c.version}. Kontrollkod ${kontrollkod(c.content_hash)}.`
+    : `Rättelse, version ${c.version}. Det låsta intyget finns kvar. Rätta det som är fel och skriv under på nytt.`;
+  document.getElementById("lasKnappar").classList.toggle("hidden", !last);
+  document.getElementById("btnMarkDone").textContent = lasningFinns ? "Lås och markera klar" : "Spara och markera klar";
+  document.getElementById("btnMarkDone").classList.toggle("hidden", last);
+  document.getElementById("btnSaveCertificate").classList.toggle("hidden", last);
+  document.getElementById("btnPrint").textContent = last ? "Skriv ut" : "Skriv ut utkast";
+  document.getElementById("btnCreatePdf").textContent = last ? "📄 Hämta PDF" : "📄 Skapa PDF";
+  document.getElementById("lasTips").classList.toggle("hidden", last || !lasningFinns);
+  if (last && !(currentProfile.role === "owner" || currentProfile.is_global_admin)) {
+    document.getElementById("btnDeleteCertificate").classList.add("hidden");
+  }
+}
+
+// Fält där formuläret visar något annat än det som låstes. Ska alltid vara tom.
+function lastAvvikelser() {
+  const nu = collectFormData(document.getElementById("certForm")), norm = v => (v === null || v === undefined || v === false ? "" : String(v));
+  return Object.entries(currentCertificate.form_data || {}).filter(([n, v]) => n in nu && norm(nu[n]) !== norm(v)).map(([n]) => n);
+}
+
+async function onSkapaRattelse() {
+  if (!navigator.onLine) { alert("Att skapa en rättelse kräver internet."); return; }
+  if (!confirm("Skapa en rättelse? Svar och foton kopieras till en ny version som du kan ändra. Det låsta intyget finns kvar.")) return;
+  const { data, error } = await sb.rpc("create_revision", { p_id: currentCertificate.id });
+  if (error) { alert("Kunde inte skapa rättelsen: " + error.message); return; }
+  await openEditor(data);
+}
+
+async function onKontrolleraIntyg() {
+  const { data, error } = await sb.rpc("verify_certificate", { p_id: currentCertificate.id });
+  if (error) { alert("Kunde inte kontrollera intyget: " + error.message); return; }
+  alert(data ? "Allt stämmer. Intyget är oförändrat sedan det låstes." : "Kontrollsumman stämmer inte. Kontakta info@avloppinorr.se.");
+}
+
+async function taBortLastIntyg() {
+  if (!navigator.onLine) { alert("Att ta bort ett låst intyg kräver internet."); return; }
+  if (!confirm("Intyget är låst. Vill du ta bort hela intyget med foton och underskrift? Det går inte att ångra.\n\nSpara PDF:en först om du behöver den. Att intyget har tagits bort loggas.")) return;
+  const { data, error } = await sb.rpc("delete_locked_certificate", { p_id: currentCertificate.id });
+  if (error) { alert("Kunde inte ta bort: " + error.message); return; }
+  if (data && data.length) await sb.storage.from(PHOTO_BUCKET).remove(data);
+  await goToDashboard();
 }
 
 // ==================================================================
@@ -2324,6 +2780,7 @@ async function syncPending() {
           .upsert(cert, { onConflict: "client_id" })
           .select()
           .single();
+        if (arLasfel(error)) { await gorRattelseAvKoat(cert); continue; }
         if (error) throw error;
         await idbDelete("pending_certificates", cert.client_id);
         if (currentCertificate && currentCertificate.client_id === cert.client_id) {
@@ -2366,6 +2823,9 @@ async function syncPending() {
         console.warn("Kunde inte synka foto", photo.client_id, e.message);
       }
     }
+
+    // 3. Lås klara intyg, men först när allt som hör till dem är uppladdat
+    await lasKoade();
   } finally {
     if (btn) btn.disabled = false;
     await updateSyncBadge();
@@ -2481,7 +2941,11 @@ function clearSig() {
 
 function drawSigFromDataUrl(dataUrl) {
   const img = new Image();
-  img.onload = () => sigCtx.drawImage(img, 0, 0, sigCanvas.width, sigCanvas.height);
+  // Behåll proportionerna: underskrifter från en annan skärm eller en lägre ruta ska inte dras ut
+  img.onload = () => {
+    const k = Math.min(sigCanvas.width / img.width, sigCanvas.height / img.height);
+    sigCtx.drawImage(img, (sigCanvas.width - img.width * k) / 2, sigCanvas.height - img.height * k, img.width * k, img.height * k);
+  };
   img.src = dataUrl;
   document.querySelector(".sig-hint").style.display = "none";
 }

@@ -25,7 +25,7 @@
 <body>
 
 <div class="topbar">
-  <div class="brand">UTFÖRANDEINTYG<span>Avloppsanläggning</span></div>
+  <div class="brand">UTFÖRANDEINTYG<span id="autosparStatus">Avloppsanläggning</span></div>
   <div class="topbar-actions hidden" id="topbarUser">
     <span id="netStatusDot" class="net-dot" title="Nätstatus"></span>
     <span id="syncBadge" class="sync-badge hidden"></span>
@@ -53,7 +53,7 @@
       <li>Tryck <strong>+ Nytt intyg</strong> och <strong>ladda upp kommunens tillståndsbeslut</strong> högst upp – fastighet, ägare, adresser, nummer, handläggare och villkor fylls i automatiskt</li>
       <li>Välj toalettlösning, typ, fabrikat och modell och bocka av kontrollpunkterna. Sluten tank + BDT eller två hus: <strong>+ Lägg till delanläggning 2</strong></li>
       <li>Hämta GPS-position på plats och ta foton under arbetets gång</li>
-      <li>Bocka av villkoren för anläggandet, skriv under och tryck <strong>Spara och markera klar</strong></li>
+      <li>Bocka av villkoren för anläggandet, skriv under och tryck <strong>Lås och markera klar</strong></li>
       <li>Skicka till kommunen: <strong>Skapa PDF</strong> och sedan <strong>Dela till mejl</strong>. Skicka även intyget till leverantören av avloppsanläggningen – det kan vara ett krav för garantin</li>
       <li>Det fungerar utan täckning: allt sparas i enheten och synkas automatiskt när nätet är tillbaka. Vill du skicka upp det direkt trycker du <strong>Synka nu</strong>. Prickarna i verktygsfältet visar om något väntar.</li>
       <li>Du kan jobba på både telefon och dator med samma konto, till exempel fota på plats och göra klart vid datorn. Synka innan du byter enhet.</li>
@@ -189,6 +189,7 @@
     <button class="primary-btn" id="btnNewCertificate" style="margin:0;width:auto;padding:0.7rem 1.2rem;">+ Nytt intyg</button>
   </div>
 
+  <div id="autosparLista"></div>
   <div id="certList"></div>
 </div>
 
@@ -312,6 +313,14 @@
     <p class="no-print">Fält markerade med * är obligatoriska</p>
     <p class="print-ref" id="printRef"></p>
   </header>
+
+  <div class="infobox las-info hidden" id="lasInfo">
+    <span id="lasText"></span>
+    <div class="las-knappar no-print" id="lasKnappar">
+      <button type="button" class="btn-ghost" id="btnRattelse">Skapa rättelse</button>
+      <button type="button" class="btn-ghost" id="btnKontrollera">Kontrollera</button>
+    </div>
+  </div>
 
   <form id="certForm" onsubmit="return false;">
 
@@ -761,7 +770,7 @@
     <!-- ── MARKBESKAFFENHET ── -->
     <div class="section-header">Markbeskaffenhet</div>
 
-    <div class="field-group">
+    <div class="field-group" data-visa="gammal">
       <label>Grundvatten, uppmätt djup under markytan <span class="req">*</span></label>
       <div class="input-unit">
         <input type="number" name="grundvatten_djup" step="0.1" required>
@@ -1014,22 +1023,42 @@
       </div>
     </div>
 
-    <!-- ── RECIPIENT ── -->
-    <div class="section-header">Recipient</div>
+    <!-- ── BÄDD, UTSLÄPPSBÄDD, UTSLÄPPSPUNKT, GRUNDVATTEN: följer vattnets väg ──
+         data-visa styr vad som syns (updateBaddar i app.js). "ny"/"gammal": intyg klarmarkerade
+         före ombyggnaden (utan form_version) behåller sina gamla frågor. -->
+    <input type="hidden" name="form_version">
+    <div class="infobox no-print" data-visa="ejvald">Välj <strong>Efterföljande rening</strong> under Anläggning, så visas rätt frågor om bädden här.</div>
 
-    <div class="field-group">
-      <label>Typ av recipient</label>
-      <div class="check-group">
-        <label><input type="checkbox" name="rec_infiltration"> Infiltration</label>
-        <label><input type="checkbox" name="rec_oppet_dike"> Öppet dike</label>
-        <label><input type="checkbox" name="rec_tackt_dike"> Täckt dike (meter)</label>
-        <label><input type="checkbox" name="rec_sjo"> Sjö</label>
-        <label><input type="checkbox" name="rec_back"> Bäck</label>
-        <label><input type="checkbox" name="rec_annat_cb"> Annat:</label>
+    <div class="anl-block" data-visa="badd1">
+    <div class="section-header" id="badd1Rubrik">Bädd</div>
+      <div class="field-group" data-visa="gammal">
+        <label>Typ av recipient</label>
+        <div class="check-group">
+          <label><input type="checkbox" name="rec_infiltration"> Infiltration</label>
+          <label><input type="checkbox" name="rec_oppet_dike"> Öppet dike</label>
+          <label><input type="checkbox" name="rec_tackt_dike"> Täckt dike (meter)</label>
+          <label><input type="checkbox" name="rec_sjo"> Sjö</label>
+          <label><input type="checkbox" name="rec_back"> Bäck</label>
+          <label><input type="checkbox" name="rec_annat_cb"> Annat:</label>
+        </div>
+        <input type="text" name="rec_annat_text" placeholder="Beskriv…" style="margin-top:0.5rem;">
       </div>
-      <input type="text" name="rec_annat_text" placeholder="Beskriv…" style="margin-top:0.5rem;">
-    </div>
-
+      <div class="field-group" data-visa="gammal">
+        <label>Bädd – typ</label>
+        <div class="check-group">
+          <label><input type="checkbox" name="badd_infiltration"> Infiltration</label>
+          <label><input type="checkbox" name="badd_gummi"> Markbädd med gummi-membran</label>
+          <label><input type="checkbox" name="badd_utan_gummi"> Markbädd utan gummi-membran</label>
+          <label><input type="checkbox" name="badd_hygienisering"> Hygienisering</label>
+        </div>
+      </div>
+      <div class="field-group" data-visa="ny markbadd">
+        <label>Markbäddens botten</label>
+        <div class="radio-group row">
+          <label><input type="radio" name="markbadd_tatning" value="Tät (gummiduk)"> Tät (gummiduk)</label>
+          <label><input type="radio" name="markbadd_tatning" value="Otät"> Otät</label>
+        </div>
+      </div>
     <div class="grid-2 no-print">
       <div class="field-group">
         <label>Bäddens längd</label>
@@ -1040,20 +1069,49 @@
         <div class="input-unit"><input type="text" inputmode="decimal" name="badd_bredd" id="baddBredd"><span>m</span></div>
       </div>
     </div>
-    <div class="field-group">
-      <label>Mått och yta av bädd</label>
-      <input type="text" name="matt_badd" id="mattBadd" readonly class="computed" placeholder="Räknas ut från längd och bredd">
-    </div>
-
-    <div class="field-group">
-      <label>Bäddens läge</label>
-      <div class="radio-group row">
-        <label><input type="radio" name="badd_lage" value="Under markytan"> Under markytan</label>
-        <label><input type="radio" name="badd_lage" value="I markytan"> I markytan</label>
-        <label><input type="radio" name="badd_lage" value="Upphöjd"> Upphöjd</label>
+      <div class="field-group">
+        <label>Mått och yta av bädd</label>
+        <input type="text" name="matt_badd" id="mattBadd" readonly class="computed" placeholder="Räknas ut från längd och bredd">
+      </div>
+      <div class="field-group">
+        <label>Bäddens läge</label>
+        <div class="radio-group row">
+          <label><input type="radio" name="badd_lage" value="Under markytan"> Under markytan</label>
+          <label><input type="radio" name="badd_lage" value="I markytan"> I markytan</label>
+          <label><input type="radio" name="badd_lage" value="Upphöjd"> Upphöjd</label>
+        </div>
+      </div>
+    <div class="sub-header no-print">Spridning</div>
+    <!-- Infiltrationsnivå: rör i spridningslager → underkant spridningslager.
+         Moduler → under spridarledningen, dvs. underkant + spridarplatta + modul. -->
+      <div class="field-group">
+        <label>Spridningssystem</label>
+        <div class="radio-group">
+          <label><input type="radio" name="spridningssystem" value="Rör i spridningslager"> Rör i spridningslager (utan moduler)</label>
+          <label><input type="radio" name="spridningssystem" value="Moduler på spridarplattor"> Moduler på spridarplattor</label>
+          <label><input type="radio" name="spridningssystem" value="Moduler utan spridarplattor"> Moduler direkt på sand/grus</label>
+        </div>
+      </div>
+    <div class="grid-2" data-visa="modulantal">
+      <div class="field-group">
+        <label>Antal biomoduler/kompaktfilter</label>
+        <input type="number" name="moduler_antal" min="0">
+      </div>
+      <div class="field-group">
+        <label>Fabrikat, moduler/filter</label>
+        <input type="text" name="moduler_fabrikat">
       </div>
     </div>
-
+    <div class="grid-2" id="modulHojder" data-visa="moduler">
+      <div class="field-group" data-visa="plattor">
+        <label>Spridarplattans höjd</label>
+        <div class="input-unit"><input type="text" inputmode="decimal" name="platta_hojd" id="plattaHojd" placeholder="t.ex. 3"><span>cm</span></div>
+      </div>
+      <div class="field-group">
+        <label>Modulens höjd</label>
+        <div class="input-unit"><input type="text" inputmode="decimal" name="modul_hojd" id="modulHojd" placeholder="t.ex. 28"><span>cm</span></div>
+      </div>
+    </div>
     <div class="grid-2">
       <div class="field-group">
         <label>Antal spridningsledningar</label>
@@ -1064,142 +1122,164 @@
         <div class="input-unit"><input type="number" name="spridning_langd" step="0.1"><span>m</span></div>
       </div>
     </div>
-
-    <!-- Infiltrationsnivå: rör i spridningslager → underkant spridningslager.
-         Moduler → under spridarledningen, dvs. underkant + spridarplatta + modul. -->
-    <div class="field-group">
-      <label>Spridningssystem</label>
-      <div class="radio-group">
-        <label><input type="radio" name="spridningssystem" value="Rör i spridningslager"> Rör i spridningslager (traditionell infiltration)</label>
-        <label><input type="radio" name="spridningssystem" value="Moduler på spridarplattor"> Moduler på spridarplattor</label>
-        <label><input type="radio" name="spridningssystem" value="Moduler utan spridarplattor"> Moduler direkt på sand/grus</label>
-      </div>
-    </div>
-    <div class="grid-2">
       <div class="field-group">
-        <label id="infilUkLabel">Underkant spridningslager (+ över, − under mark)</label>
+        <label>Spridningsledningar i förhållande till ursprunglig markyta (+ över, - under)</label>
+        <div class="input-unit"><input type="number" name="spridning_mark"><span>cm</span></div>
+      </div>
+      <div class="field-group">
+        <label><span id="infilUkLabel">Underkant spridningslager (+ över, − under mark)</span></label>
         <div class="input-unit"><input type="text" inputmode="decimal" name="infil_uk_niva" id="infilUk"><span>cm</span></div>
       </div>
+    <div class="sub-header no-print">Lager i bädden, uppifrån och ner</div>
       <div class="field-group">
-        <label>Högsta grundvattennivå (+ över, − under mark)</label>
-        <div class="input-unit"><input type="text" inputmode="decimal" name="gv_hogsta_niva" id="gvHogsta"><span>cm</span></div>
+        <label>Frostbrytande lager</label>
+        <div class="radio-group row">
+          <label><input type="radio" name="frostbrytande" value="Ja"> Ja</label>
+          <label><input type="radio" name="frostbrytande" value="Nej"> Nej</label>
+        </div>
       </div>
-    </div>
-    <div class="grid-2 hidden" id="modulHojder">
-      <div class="field-group">
-        <label>Spridarplattans höjd</label>
-        <div class="input-unit"><input type="text" inputmode="decimal" name="platta_hojd" id="plattaHojd" placeholder="t.ex. 3"><span>cm</span></div>
-      </div>
-      <div class="field-group">
-        <label>Modulens höjd</label>
-        <div class="input-unit"><input type="text" inputmode="decimal" name="modul_hojd" id="modulHojd" placeholder="t.ex. 28"><span>cm</span></div>
-      </div>
-    </div>
-    <p class="hint no-print" id="gvBerakning">Välj spridningssystem och fyll i nivåerna, så räknas avståndet till grundvattnet ut.</p>
-    <div class="field-group">
-      <label>Infiltrationsnivå över högsta grundvattenyta</label>
-      <div class="input-unit"><input type="number" name="spridning_hojd" id="spridningHojd"><span>cm</span></div>
-    </div>
-
-    <div class="field-group">
-      <label>Spridningsledningar i förhållande till ursprunglig markyta (+ över, - under)</label>
-      <div class="input-unit"><input type="number" name="spridning_mark"><span>cm</span></div>
-    </div>
-
-    <div class="grid-2">
-      <div class="field-group">
-        <label>Antal biomoduler/kompaktfilter</label>
-        <input type="number" name="moduler_antal" min="0">
-      </div>
-      <div class="field-group">
-        <label>Fabrikat, moduler/filter</label>
-        <input type="text" name="moduler_fabrikat">
-      </div>
-    </div>
-
-    <div class="field-group">
-      <label>Utsläppspunkt för renat vatten</label>
-      <input type="text" name="utslappspunkt" placeholder="t.ex. infiltrerar i marken, dike, åkerdränering">
-    </div>
-
-    <div class="grid-2" id="spridningslagerWrap">
+    <div class="grid-2" id="spridningslagerWrap" data-visa="ejplattor">
       <div class="field-group">
         <label>Höjd spridningslager <span class="req" id="spridningslagerReq">*</span></label>
         <div class="input-unit"><input type="number" name="spridningslager_hojd" required><span>cm</span></div>
       </div>
       <div class="field-group">
-        <label>Fraktion</label>
-        <input type="text" name="spridningslager_fraktion">
+        <label>Fraktion, spridningslager</label>
+        <input type="text" name="spridningslager_fraktion" placeholder="t.ex. 16/32">
       </div>
     </div>
-
     <div class="grid-2">
       <div class="field-group">
-        <label>Höjd markbäddslager</label>
+        <label><span id="markbaddLagerLabel">Höjd markbäddslager</span></label>
         <div class="input-unit"><input type="number" name="markbadd_hojd"><span>cm</span></div>
       </div>
       <div class="field-group">
-        <label>Fraktion</label>
-        <input type="text" name="markbadd_fraktion">
+        <label><span id="markbaddFraktionLabel">Fraktion, markbäddslager</span></label>
+        <input type="text" name="markbadd_fraktion" placeholder="t.ex. 0/8">
       </div>
     </div>
-
-    <div class="grid-2">
+    <div class="grid-2" data-visa="dranering">
       <div class="field-group">
         <label>Höjd materialskiljande skikt</label>
         <div class="input-unit"><input type="number" name="matskiljande_hojd"><span>cm</span></div>
       </div>
       <div class="field-group">
-        <label>Fraktion</label>
+        <label>Fraktion, materialskiljande skikt</label>
         <input type="text" name="matskiljande_fraktion">
       </div>
     </div>
-
-    <div class="grid-2">
+    <div class="grid-2" data-visa="dranering">
       <div class="field-group">
         <label>Höjd dräneringslager</label>
         <div class="input-unit"><input type="number" name="dranering_hojd"><span>cm</span></div>
       </div>
       <div class="field-group">
-        <label>Fraktion</label>
+        <label>Fraktion, dräneringslager</label>
         <input type="text" name="dranering_fraktion">
       </div>
     </div>
-
-    <div class="field-group">
-      <label>Frostbrytande lager</label>
-      <div class="radio-group row">
-        <label><input type="radio" name="frostbrytande" value="Ja"> Ja</label>
-        <label><input type="radio" name="frostbrytande" value="Nej"> Nej</label>
-      </div>
     </div>
 
-    <div class="field-group">
-      <label>Bädd – typ</label>
-      <div class="check-group">
-        <label><input type="checkbox" name="badd_infiltration"> Infiltration</label>
-        <label><input type="checkbox" name="badd_gummi"> Markbädd med gummi-membran</label>
-        <label><input type="checkbox" name="badd_utan_gummi"> Markbädd utan gummi-membran</label>
-        <label><input type="checkbox" name="badd_hygienisering"> Hygienisering</label>
+    <div class="anl-block" data-visa="ny ubblock">
+    <div class="section-header">Utsläppsbädd</div>
+      <div class="field-group" data-visa="ubfraga">
+        <label>Finns en utsläppsbädd efter? <span class="req">*</span></label>
+        <div class="radio-group row">
+          <label><input type="radio" name="ub_finns" value="Ja"> Ja</label>
+          <label><input type="radio" name="ub_finns" value="Nej"> Nej</label>
+        </div>
+      </div>
+    <div class="anl-block" data-visa="ub">
+    <div class="grid-2 no-print">
+      <div class="field-group">
+        <label>Utsläppsbäddens längd</label>
+        <div class="input-unit"><input type="text" inputmode="decimal" name="ub_langd"><span>m</span></div>
+      </div>
+      <div class="field-group">
+        <label>Utsläppsbäddens bredd</label>
+        <div class="input-unit"><input type="text" inputmode="decimal" name="ub_bredd"><span>m</span></div>
       </div>
     </div>
-
-    <div class="field-group">
-      <label>Grundvattenrör installerat</label>
-      <div class="radio-group row">
-        <label><input type="radio" name="gvror" value="Ja"> Ja</label>
-        <label><input type="radio" name="gvror" value="Nej"> Nej</label>
-        <label><input type="radio" name="gvror" value="Ej aktuellt"> Ej aktuellt</label>
+      <div class="field-group">
+        <label>Mått och yta av utsläppsbädd</label>
+        <input type="text" name="ub_matt" readonly class="computed" placeholder="Räknas ut från längd och bredd">
       </div>
-    </div>
     <div class="grid-2">
       <div class="field-group">
+        <label>Höjd lager i utsläppsbädden</label>
+        <div class="input-unit"><input type="text" inputmode="decimal" name="ub_hojd"><span>cm</span></div>
+      </div>
+      <div class="field-group">
+        <label>Fraktion i utsläppsbädden</label>
+        <input type="text" name="ub_fraktion" placeholder="t.ex. 16/32">
+      </div>
+    </div>
+      <div class="field-group">
+        <label>Botten på utsläppsbädden (+ över, − under mark)</label>
+        <div class="input-unit"><input type="text" inputmode="decimal" name="ub_uk_niva"><span>cm</span></div>
+      </div>
+      <div class="field-group">
+        <label>Luftningsrör i utsläppsbädden</label>
+        <div class="radio-group row">
+          <label><input type="radio" name="ub_luftning" value="Ja"> Ja</label>
+          <label><input type="radio" name="ub_luftning" value="Nej"> Nej</label>
+        </div>
+      </div>
+    </div>
+    </div>
+
+    <div class="anl-block" data-visa="utslapp">
+    <div class="section-header">Utsläppspunkt</div>
+      <div class="field-group" data-visa="ny">
+        <label>Vart tar det renade vattnet vägen? <span class="req">*</span></label>
+        <div class="radio-group">
+          <label><input type="radio" name="utslapp_till" value="Infiltrerar i marken"> Infiltrerar i marken</label>
+          <label><input type="radio" name="utslapp_till" value="Dike"> Dike</label>
+          <label><input type="radio" name="utslapp_till" value="Trumma eller täckt dike"> Trumma eller täckt dike</label>
+          <label><input type="radio" name="utslapp_till" value="Bäck eller å"> Bäck eller å</label>
+          <label><input type="radio" name="utslapp_till" value="Sjö"> Sjö</label>
+          <label><input type="radio" name="utslapp_till" value="Annat"> Annat</label>
+        </div>
+      </div>
+      <div class="field-group">
+        <label>Utsläppspunkt för renat vatten</label>
+        <input type="text" name="utslappspunkt" placeholder="Beskriv platsen, t.ex. trumma vid tomtgräns">
+      </div>
+    </div>
+
+    <!-- ── GRUNDVATTEN ── -->
+    <div class="section-header">Grundvatten</div>
+      <div class="field-group">
+        <label>Grundvattenrör installerat</label>
+        <div class="radio-group row">
+          <label><input type="radio" name="gvror" value="Ja"> Ja</label>
+          <label><input type="radio" name="gvror" value="Nej"> Nej</label>
+          <label><input type="radio" name="gvror" value="Ej aktuellt"> Ej aktuellt</label>
+        </div>
+      </div>
+      <div class="field-group" data-visa="gvror">
         <label>Grundvattenrör, avstånd till bädden</label>
         <div class="input-unit"><input type="number" name="gvror_avstand" step="0.1"><span>m</span></div>
       </div>
-      <div class="field-group">
+      <div class="field-group" data-visa="ny">
+        <label><span id="gvDjupLabel">Uppmätt grundvatten under markytan</span> <span class="req">*</span></label>
+        <div class="input-unit"><input type="text" inputmode="decimal" name="gv_djup_cm"><span>cm</span></div>
+        <p class="hint" id="gvDjupHint"></p>
+      </div>
+      <div class="field-group" data-visa="gvrorniva">
         <label>Uppmätt grundvatten under markytan vid röret</label>
         <div class="input-unit"><input type="number" name="gvror_niva"><span>cm</span></div>
+      </div>
+      <div class="field-group">
+        <label>Högsta grundvattennivå (+ över, − under mark)</label>
+        <div class="input-unit"><input type="text" inputmode="decimal" name="gv_hogsta_niva" id="gvHogsta"><span>cm</span></div>
+        <p class="hint">Den dimensionerande nivån från ansökan eller beslutet. Under marken skrivs med minus, t.ex. −106.</p>
+      </div>
+    <div class="anl-block" data-visa="gvavst">
+    <p class="hint no-print" id="gvBerakning"></p>
+      <div class="field-group">
+        <label><span id="spridningHojdLabel">Infiltrationsnivå över högsta grundvattenyta</span></label>
+        <div class="input-unit"><input type="number" name="spridning_hojd" id="spridningHojd"><span>cm</span></div>
       </div>
     </div>
 
@@ -1293,7 +1373,11 @@
       <input type="date" name="datum_underskrift" required>
     </div>
 
+    <button type="button" class="submit-btn" id="btnMarkDone">Spara och markera klar</button>
+    <button type="button" class="secondary-btn" id="btnSaveCertificate">Spara utkast</button>
+
     <div class="section-header no-print">Skicka till kommunen</div>
+    <p class="hint no-print hidden" id="lasTips">Lås intyget först. Då får PDF:en datum, tid och kontrollkod från servern. Annars märks den "Ej låst".</p>
     <div class="infobox no-print">
       1. Tryck <strong>Skapa PDF</strong>. Intyget med villkor, foton och underskrift blir en PDF-fil.<br>
       2. Tryck <strong>Dela till mejl</strong> och välj ditt mejlprogram. PDF:en följer med som bilaga, med ärendemening och text ifyllda.<br>
@@ -1311,8 +1395,6 @@
       <a href="#" id="btnMailKommun" class="mail-link disabled">Öppna bara mejlet (bifoga PDF:en själv)</a>
     </p>
 
-    <button type="button" class="submit-btn" id="btnMarkDone">Spara och markera klar</button>
-    <button type="button" class="secondary-btn" id="btnSaveCertificate">Spara utkast</button>
     <button type="button" class="secondary-btn" id="btnDeleteCertificate" style="color:var(--danger);border-color:var(--danger);">Ta bort intyg</button>
 
   </form>

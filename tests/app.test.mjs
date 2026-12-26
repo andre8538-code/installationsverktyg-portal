@@ -226,3 +226,190 @@ test("svar som krockar måste rättas eller förklaras", async () => {
   assert.deepEqual(fel, []);
   await ctx.close();
 });
+
+test("krock om luftning pekar ut tanken och försvinner när svaret rättas", async () => {
+  const { page, fel, ctx } = await oppnaApp();
+  const r = await page.evaluate(() => {
+    const form = document.getElementById("certForm"), el = form.elements, ut = {};
+    restoreAnlaggning(form, {});
+    const klick = (n, v) => [...el[n]].find((x) => x.value === v).click();
+    const text = () => document.getElementById("krockList").textContent;
+    el.gps_lat.value = "1"; el.gps_lng.value = "2";
+    klick("sa_luftning", "Över tak"); klick("t1_ventilerad", "Nej");
+    krockarVisade = true; renderKrockar();
+    ut.text = text();
+    [...document.querySelectorAll("#krockList button")].find((b) => b.textContent === "Gå till Tank 1").click();
+    ut.rod = !!el.t1_ventilerad[0].closest(".field-group.missing");
+    klick("t1_ventilerad", "Ja");
+    ut.efter = text(); ut.kvar = findKrockar().length;
+    return ut;
+  });
+  assert.match(r.text, /Tank 1: "Tilloppsledning ventilerad över tak" är Nej/);
+  assert.ok(r.rod); assert.equal(r.efter, ""); assert.equal(r.kvar, 0);
+  assert.deepEqual(fel, []);
+  await ctx.close();
+});
+
+test("bäddyta mot villkoren och motsägande kryss om utförandet", async () => {
+  const { page, fel, ctx } = await oppnaApp();
+  const r = await page.evaluate(() => {
+    const form = document.getElementById("certForm"), el = form.elements, ut = {};
+    for (let p = form; p; p = p.parentElement) p.classList.remove("hidden");
+    restoreAnlaggning(form, {});
+    el.gps_lat.value = "1"; el.gps_lng.value = "2";
+    const villkor = (...texter) => { el.villkor_json.value = JSON.stringify(texter.map((text, i) => ({ nr: i + 2, typ: "utformning", text, grupp: "anlaggande", ok: true }))); };
+    const krock = (id) => findKrockar().find((k) => k.id === id)?.text;
+    const matt = (l, b) => { el.badd_langd.value = l; el.badd_bredd.value = b; return krock("yta"); };
+    villkor("Anläggningen ska bestå av: • en slamavskiljare på 3 m³ med integrerad pump • en upplyft efterföljande horisontell modulmarkbädd på minst 24 m² • en efterföljande bädd med tillhörande luftningsrör på minst 9 m²");
+    ut.liten = matt("8", "2"); ut.lagom = matt("8", "3"); ut.utanMatt = matt("", "");
+    villkor("Infiltrationen får belastas med högst 30 liter per m² och dygn.", "Bädden får vara högst 40 m².", "Slamavskiljaren ska ha en volym på minst 4 m³.");
+    ut.ejKrav = matt("5", "2") ?? null;
+    ["utf_enligt_beslut", "utf_enligt_tillverkare", "utf_placering", "utf_avviker"].forEach((n) => { el[n].checked = true; });
+    ut.kryss = krock("avviker");
+    ut.beskriv = /beskriv hur anläggningen avviker/.test(findMissing().problems.join());
+    el.utf_enligt_tillverkare.checked = false; el.utf_avvikelser.value = "Annan pump än i anvisningen";
+    ut.kryssRattat = krock("avviker") ?? null;
+    ut.beskrivet = /beskriv hur/.test(findMissing().problems.join());
+    return ut;
+  });
+  assert.equal(r.liten, "Bädden är 16 m², men villkor 2 kräver 24 och 9 m² och är markerat som uppfyllt");
+  assert.equal(r.lagom, undefined); assert.equal(r.utanMatt, undefined); assert.equal(r.ejKrav, null);
+  assert.match(r.kryss, /också som att den avviker/);
+  assert.ok(r.beskriv); assert.equal(r.kryssRattat, null); assert.equal(r.beskrivet, false);
+  assert.deepEqual(fel, []);
+  await ctx.close();
+});
+
+test("bäddar: rätt frågor för varje anläggning, i vattnets ordning, och jämförda med beslutet", async () => {
+  const { page, fel, ctx } = await oppnaApp();
+  await page.evaluate(() => {
+    const form = document.getElementById("certForm"), el = form.elements;
+    for (let p = form; p; p = p.parentElement) p.classList.remove("hidden");
+    document.getElementById("view-auth").classList.add("hidden"); document.getElementById("view-dashboard").classList.add("hidden");
+    restoreAnlaggning(form, {}); el.form_version.value = "2"; updateGvBerakning();
+    el.gps_lat.value = "1"; el.gps_lng.value = "2";
+    window.valj = (n, v) => { el[n].value = v; el[n].dispatchEvent(new Event("change", { bubbles: true })); };
+    window.klick = (n, v) => [...el[n]].find((x) => x.value === v).click();
+    window.skriv = (o) => Object.entries(o).forEach(([n, v]) => { el[n].value = v; el[n].dispatchEvent(new Event("input", { bubbles: true })); });
+    window.syns = () => Object.fromEntries(["badd_langd", "dranering_hojd", "ub_finns", "ub_langd", "utslappspunkt", "spridning_hojd", "gv_djup_cm", "rec_infiltration", "markbadd_tatning"].map((n) => [n, !faltDolt(n)]));
+    window.sektioner = () => collectPdfBlocks(form).filter((b) => b.type === "section").map((b) => b.text);
+    window.krock = (id) => findKrockar().find((k) => k.id === id)?.text ?? null;
+    window.villkor = (text) => { el.villkor_json.value = JSON.stringify([{ nr: 2, typ: "utformning", text, grupp: "anlaggande", ok: true }]); };
+  });
+  const syns = () => page.evaluate(() => syns());
+  assert.deepEqual(await syns(), { badd_langd: false, dranering_hojd: false, ub_finns: false, ub_langd: false, utslappspunkt: false, spridning_hojd: false, gv_djup_cm: true, rec_infiltration: false, markbadd_tatning: false });
+
+  await page.evaluate(() => { valj("anl_typ", "sla"); valj("anl_efter", "Infiltration"); });
+  assert.deepEqual(await syns(), { badd_langd: true, dranering_hojd: false, ub_finns: false, ub_langd: false, utslappspunkt: false, spridning_hojd: true, gv_djup_cm: true, rec_infiltration: false, markbadd_tatning: false });
+
+  // Markbädd med utsläppsbädd, som på ritningen
+  const r = await page.evaluate(() => {
+    const ut = {};
+    villkor("Anläggningen ska bestå av: • en slamavskiljare på 3 m³ • en upplyft efterföljande horisontell modulmarkbädd på minst 24 m² • en efterföljande bädd med tillhörande luftningsrör på minst 9 m²");
+    skriv({ badd_langd: "8", badd_bredd: "3" });
+    ut.felTyp = krock("baddtyp");
+    valj("anl_efter", "Markbädd"); ut.rattTyp = krock("baddtyp"); ut.saknasUb = findMissing().problems.some((p) => /Finns en utsläppsbädd efter/.test(p));
+    klick("ub_finns", "Nej"); ut.nej = krock("ub");
+    klick("ub_finns", "Ja"); ut.ja = krock("ub");
+    klick("markbadd_tatning", "Otät"); klick("badd_lage", "Upphöjd");
+    skriv({ ub_langd: "2", ub_bredd: "3" }); ut.ubLiten = krock("yta2"); ut.yta = krock("yta");
+    skriv({ ub_langd: "3" }); ut.ubOk = krock("yta2");
+    klick("spridningssystem", "Rör i spridningslager");
+    skriv({ infil_uk_niva: "10", spridningslager_hojd: "30", spridning_mark: "-10" }); ut.ledUnder = krock("ledning");
+    skriv({ spridning_mark: "50" }); ut.ledOver = krock("ledning");
+    skriv({ spridning_mark: "30" }); ut.ledOk = krock("ledning");
+    klick("spridningssystem", "Moduler på spridarplattor"); skriv({ platta_hojd: "3", modul_hojd: "28", infil_uk_niva: "-15", spridning_mark: "25" }); ut.ledModul = krock("ledning");
+    skriv({ gv_hogsta_niva: "-106", gv_djup_cm: "160" }); ut.avst = _el().spridning_hojd.value; ut.djupM = _el().grundvatten_djup.value;
+    klick("utslapp_till", "Trumma eller täckt dike"); skriv({ utslappspunkt: "trumma vid tomtgräns", ub_hojd: "30", ub_uk_niva: "-80" });
+    ut.sektioner = sektioner().filter((x) => /bädd|Utsläpp|Grundvatten|Recipient/i.test(x));
+    ut.rader = collectPdfBlocks(document.getElementById("certForm")).filter((b) => b.type === "row").map((b) => `${b.label}: ${b.value}`);
+    return ut;
+  });
+  assert.equal(r.felTyp, "Infiltration är vald, men villkor 2 säger markbädd"); assert.equal(r.rattTyp, null);
+  assert.ok(r.saknasUb); assert.match(r.nej, /kräver två bäddar \(24 och 9 m²\)/); assert.equal(r.ja, null);
+  assert.equal(r.yta, null); assert.match(r.ubLiten, /^Utsläppsbädden är 6 m², men villkor 2 kräver 9 m²/); assert.equal(r.ubOk, null);
+  assert.match(r.ledUnder, /under spridningslagrets underkant \(10 cm\)/); assert.match(r.ledOver, /ovanför spridningslagret \(10 till 40 cm\)/);
+  assert.equal(r.ledOk, null); assert.equal(r.ledModul, null); assert.equal(r.avst, "122"); assert.equal(r.djupM, "1.6");
+  assert.deepEqual(r.sektioner, ["Markbädd", "Utsläppsbädd", "Utsläppspunkt", "Grundvatten"]);
+  for (const x of ["Markbäddens botten: Otät", "Mått och yta av bädd: 8 × 3 m = 24 m²", "Mått och yta av utsläppsbädd: 3 × 3 m = 9 m²", "Uppmätt grundvatten under markytan: 160 cm"]) assert.ok(r.rader.includes(x), x);
+  assert.ok(!r.rader.some((x) => /^Höjd spridningslager|^Typ av recipient|^Bädd – typ/.test(x)));
+  if (process.env.BILD) {
+    await page.setViewportSize({ width: 420, height: 900 });
+    for (const [i, id] of [["1", "badd1Rubrik"], ["2", "gvBerakning"]]) {
+      await page.evaluate((id) => { const e = document.getElementById(id); window.scrollTo(0, e.getBoundingClientRect().top + scrollY - (id === "gvBerakning" ? 700 : 70)); }, id);
+      await page.screenshot({ path: `${process.env.BILD}/badd${i}.png` });
+    }
+    await page.evaluate(() => scrollTo(0, document.querySelector('[name="ub_langd"]').getBoundingClientRect().top + scrollY - 250));
+    await page.screenshot({ path: `${process.env.BILD}/badd3.png` });
+  }
+
+  // Minireningsverk med bara utsläppsbädd: avståndet räknas från dess botten
+  const u = await page.evaluate(() => {
+    valj("anl_typ", "mrv"); valj("anl_efter", "Utsläppsbädd"); villkor("Reningsverket ska följas av en utsläppsbädd på minst 12 m²");
+    return { syns: syns(), avst: _el().spridning_hojd.value, yta: krock("yta"), ub: krock("ub"), ledning: krock("ledning") };
+  });
+  assert.deepEqual([u.syns.badd_langd, u.syns.ub_finns, u.syns.ub_langd, u.syns.spridning_hojd], [false, false, true, true]);
+  assert.equal(u.avst, "26"); assert.match(u.yta, /^Bädden är 9 m², men villkor 2 kräver 12 m²/); assert.equal(u.ub, null); assert.equal(u.ledning, null);
+
+  // Sluten tank för WC, infiltration för BDT i delanläggning 2
+  const t = await page.evaluate(() => {
+    valj("anl_typ", "sluten"); const bara = syns();
+    document.getElementById("btnAnl2Add").click(); valj("anl2_typ", "sla"); valj("anl2_efter", "Infiltration");
+    return { bara, med: syns(), rubrik: document.getElementById("badd1Rubrik").textContent };
+  });
+  assert.deepEqual([t.bara.badd_langd, t.bara.ub_langd, t.bara.utslappspunkt, t.bara.gv_djup_cm], [false, false, false, true]);
+  assert.ok(t.med.badd_langd); assert.equal(t.rubrik, "Infiltration");
+  assert.deepEqual(fel, []);
+  await ctx.close();
+});
+
+test("uppmätt grundvatten frågas en gång, och luftningsrör jämförs med villkoret", async () => {
+  const { page, fel, ctx } = await oppnaApp();
+  const r = await page.evaluate(() => {
+    const form = document.getElementById("certForm"), el = form.elements, ut = {};
+    for (let p = form; p; p = p.parentElement) p.classList.remove("hidden");
+    restoreAnlaggning(form, {}); el.form_version.value = "2"; updateGvBerakning();
+    const valj = (n, v) => { el[n].value = v; el[n].dispatchEvent(new Event("change", { bubbles: true })); };
+    const matt = () => collectPdfBlocks(form).filter((b) => /^Uppmätt grundvatten/.test(b.label || "")).map((b) => `${b.label}: ${b.value}`);
+    el.gv_djup_cm.value = "175"; el.gvror_niva.value = "160"; // kvarglömt från förra formuläret
+    ut.utan = matt();
+    [...el.gvror].find((x) => x.value === "Ja").click(); ut.med = matt();
+    valj("anl_typ", "sla"); valj("anl_fabrikat", "baga"); valj("anl_modell", "baga_slamavskiljare"); valj("anl_efter", "Markbädd");
+    el.villkor_json.value = JSON.stringify([{ nr: 6, typ: "ovrigt", text: "Varje spridarrör ska vara försett med ett luftningsrör och tillhörande hatt.", grupp: "anlaggande", ok: true }]);
+    const krock = () => findKrockar().find((k) => k.id === "luftningsror")?.text ?? null;
+    setKontrollState("e_luftning", "na", 1); ut.na = krock();
+    setKontrollState("e_luftning", "ok", 1); ut.ok = krock();
+    return ut;
+  });
+  assert.deepEqual(r.utan, ["Uppmätt grundvatten under markytan: 175 cm"]);
+  assert.deepEqual(r.med, ["Uppmätt grundvatten under markytan, i grundvattenröret: 175 cm"]);
+  assert.match(r.na, /ej aktuellt, men villkor 6 kräver det/); assert.equal(r.ok, null);
+  assert.deepEqual(fel, []);
+  await ctx.close();
+});
+
+test("tank mot grundvattnet, förankring, datum och förklaring utan ord", async () => {
+  const { page, fel, ctx } = await oppnaApp();
+  const r = await page.evaluate(() => {
+    const form = document.getElementById("certForm"), el = form.elements, ut = {};
+    for (let p = form; p; p = p.parentElement) p.classList.remove("hidden");
+    restoreAnlaggning(form, {}); el.form_version.value = "2"; updateGvBerakning();
+    const valj = (n, v) => { el[n].value = v; el[n].dispatchEvent(new Event("change", { bubbles: true })); };
+    const skriv = (o) => Object.entries(o).forEach(([n, v]) => { el[n].value = v; el[n].dispatchEvent(new Event("input", { bubbles: true })); });
+    const krockar = () => Object.fromEntries(findKrockar().map((k) => [k.id, k.text]));
+    valj("anl_typ", "mrv"); valj("anl_fabrikat", "baga"); valj("anl_modell", "baga_bioficient_1"); valj("anl_efter", "Utsläppsbädd");
+    skriv({ t1_inlopp_markytan: "80", gv_hogsta_niva: "0", ub_uk_niva: "0", gps_lat: "1", gps_lng: "2", beslutsdatum: "2026-12-10", anlaggningsdatum: "2026-12-01", bruksdatum: "2026-11-30" });
+    setKontrollState("bf_forankring", "ok"); el.t1_textilsvepning.checked = true;
+    ut.fel = krockar();
+    const kvar = (svar) => { el.krockar_json.value = JSON.stringify(Object.fromEntries(Object.keys(krockar()).map((id) => [id, svar]))); return findMissing().problems.filter((p) => /^rätta eller förklara/.test(p)).length; };
+    ut.fragetecken = kvar("???????"); ut.ord = kvar("Beställarens val");
+    skriv({ gv_hogsta_niva: "-150", anlaggningsdatum: "2026-12-10", bruksdatum: "2026-12-10" }); el.t1_textilsvepning.checked = false;
+    ut.ratt = krockar();
+    return ut;
+  });
+  assert.deepEqual(Object.keys(r.fel).sort(), ["bruksdatum", "datum", "forankring1", "gvbadd", "gvtank1"]);
+  assert.match(r.fel.gvtank1, /1\s?330 mm/); assert.match(r.fel.datum, /2026-12-01, före beslutet 2026-12-10/);
+  assert.deepEqual([r.fragetecken, r.ord, r.ratt], [5, 0, {}]);
+  assert.deepEqual(fel, []);
+  await ctx.close();
+});

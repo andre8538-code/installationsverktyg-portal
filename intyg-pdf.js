@@ -7,6 +7,7 @@
 
 const JSPDF_URL = "https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js";
 let generatedPdf = null; // { file, url, name }
+let pdfAntalFoton = 0;   // foton som kom med i den senast byggda PDF:en
 
 function loadJsPdf() {
   if (window.jspdf) return Promise.resolve(window.jspdf.jsPDF);
@@ -167,7 +168,7 @@ async function buildIntygPdf(onProgress) {
     doc.splitTextToSize(ref, W - 2 * M).forEach(line => { doc.text(line, M, y); y += 5.5; });
   }
   doc.setFont("helvetica", "normal"); doc.setFontSize(8.5); doc.setTextColor(...GREY);
-  doc.text(`Skapat ${new Date().toLocaleString("sv-SE").slice(0, 16)}`, M, y); y += 6;
+  doc.text(pdfStampel(), M, y); y += 6;
 
   // need = så mycket som måste få plats under rubriken, så att den aldrig står ensam längst ner
   const section = (t, need = 14) => {
@@ -273,6 +274,7 @@ async function buildIntygPdf(onProgress) {
   const photos = await collectPhotosForPdf();
   const cats = PHOTO_CATEGORIES.flatMap(g => g.items.map(i => ({ ...i, group: g.group })))
     .filter(i => photos[i.key] && photos[i.key].length);
+  pdfAntalFoton = cats.reduce((n, c) => n + photos[c.key].length, 0);
   if (cats.length) {
     const colW = (W - 2 * M - 6) / 2;
     const bildH = i => Math.min(95, colW * i.h / i.w);
@@ -303,11 +305,12 @@ async function buildIntygPdf(onProgress) {
   row("Datum", el.datum_underskrift.value || "–");
   const sigSrc = currentSignatureData();
   const sig = sigSrc ? await signatureToJpeg(sigSrc) : null;
+  if (sigSrc && !sig) throw new Error("Underskriften kunde inte läsas.");
   if (sig) {
     ensure(32);
     doc.setFontSize(9); doc.setTextColor(...GREY); doc.text("Underskrift", M, y + 4);
-    const r = sigCanvas.width && sigCanvas.height ? sigCanvas.height / sigCanvas.width : 0.3;
-    const sw = 70, sh = Math.min(28, sw * r);
+    const bild = doc.getImageProperties(sig), r = bild.height / bild.width;
+    const sh = Math.min(28, 70 * r), sw = sh / r; // bildens egna proportioner, inte rutans på den här skärmen
     doc.addImage(sig, "JPEG", VX, y, sw, sh);
     y += sh + 2; doc.setDrawColor(150); doc.line(VX, y, VX + sw, y); y += 4;
   }
@@ -317,10 +320,17 @@ async function buildIntygPdf(onProgress) {
   for (let i = 1; i <= n; i++) {
     doc.setPage(i);
     doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); doc.setTextColor(...GREY);
-    doc.text(ref ? `Utförandeintyg – ${ref}` : "Utförandeintyg", M, H - 8);
+    doc.text((ref ? `Utförandeintyg – ${ref}` : "Utförandeintyg") + (arLast() ? ` · ${kontrollkod(currentCertificate.content_hash)}` : ""), M, H - 8);
     doc.text(`Sida ${i} av ${n}`, W - M, H - 8, { align: "right" });
   }
   return doc.output("blob");
+}
+
+// Låst intyg: serverns tid och kontrollkod. Annars enhetens klocka, och då ska det synas att intyget inte är låst.
+function pdfStampel() {
+  const c = currentCertificate;
+  if (arLast()) return `Låst ${lasTid(c.locked_at)} · Version ${c.version} · Kontrollkod ${kontrollkod(c.content_hash)}`;
+  return `Skapat ${new Date().toLocaleString("sv-SE").slice(0, 16)}${lasningFinns ? " · Ej låst" : ""}`;
 }
 
 function pdfFileName() {
@@ -346,29 +356,79 @@ function resetGeneratedPdf() {
   if (document.getElementById("pdfStatus")) setPdfStatus("");
 }
 
+function visaPdf(blob, status) {
+  resetGeneratedPdf();
+  const name = pdfFileName();
+  generatedPdf = { file: new File([blob], name, { type: "application/pdf" }), url: URL.createObjectURL(blob), name };
+  const dl = document.getElementById("pdfDownload");
+  dl.href = generatedPdf.url; dl.download = name; dl.classList.remove("hidden");
+  document.getElementById("btnSharePdf").classList.remove("disabled");
+  setPdfStatus(`${status}: ${name} (${(blob.size / 1024 / 1024).toFixed(1)} MB). Tryck på "Dela till mejl".`);
+}
+
+// Låst intyg: hämta den sparade PDF:en, eller bygg och spara den första gången.
+// Den som en gång är sparad byggs aldrig om, så det är alltid exakt samma fil.
+async function lastPdf() {
+  const c = currentCertificate;
+  const kvar = () => { if (!currentCertificate || currentCertificate.id !== c.id) throw new Error("avbruten"); };
+  const hamta = async (path) => {
+    const { data, error } = await sb.storage.from(PHOTO_BUCKET).download(path);
+    if (error) throw new Error("Den sparade PDF:en kunde inte hämtas. Försök igen när du har nät.");
+    return data;
+  };
+  if (c.pdf_path) { const b = await hamta(c.pdf_path); kvar(); return b; }
+
+  const avvik = lastAvvikelser();
+  if (avvik.length) throw new Error(`Formuläret visar inte samma svar som det låsta intyget (${avvik.join(", ")}). Kontakta info@avloppinorr.se.`);
+  const antal = currentPhotos.length;
+  const blob = await buildIntygPdf(setPdfStatus);
+  kvar();
+  if (!("pdf_path" in c)) return blob; // databasen saknar migration 011
+  if (pdfAntalFoton !== antal) throw new Error("Alla foton kunde inte hämtas, så PDF:en sparades inte. Försök igen.");
+  setPdfStatus("Sparar PDF:en…");
+  const path = `${c.org_id}/${c.id}/intyg_${Date.now()}.pdf`;
+  const { error: e1 } = await sb.storage.from(PHOTO_BUCKET).upload(path, blob, { contentType: "application/pdf" });
+  if (e1) throw new Error("PDF:en kunde inte sparas: " + e1.message);
+  const { data, error: e2 } = await sb.rpc("save_certificate_pdf", { p_id: c.id, p_path: path });
+  if (e2) {
+    await sb.storage.from(PHOTO_BUCKET).remove([path]).catch(() => {});
+    throw new Error("PDF:en kunde inte sparas: " + e2.message);
+  }
+  kvar();
+  currentCertificate = data;
+  if (data.pdf_path === path) return blob;
+  // En annan enhet hann före: använd den sparade och städa bort vår
+  await sb.storage.from(PHOTO_BUCKET).remove([path]).catch(() => {});
+  const sparad = await hamta(data.pdf_path); kvar();
+  return sparad;
+}
+
 async function onCreatePdf() {
-  // Ett ofullständigt intyg ska inte kunna skickas till kommunen
-  const { problems, missingGroups } = findMissing();
-  if (!showMissing(problems, missingGroups, "Att skapa PDF:en till kommunen")) return;
+  const last = arLast(), id = currentCertificate && currentCertificate.id;
+  // Ett ofullständigt intyg ska inte kunna skickas till kommunen. Ett låst är redan kontrollerat.
+  if (!last) {
+    const { problems, missingGroups } = findMissing();
+    if (!showMissing(problems, missingGroups, "Att skapa PDF:en till kommunen")) return;
+  }
   const btn = document.getElementById("btnCreatePdf");
+  if (btn.classList.contains("disabled")) return;
   btn.classList.add("disabled");
-  setPdfStatus("Skapar PDF…");
+  setPdfStatus(last && currentCertificate.pdf_path ? "Hämtar PDF:en…" : "Skapar PDF…");
   try {
-    const blob = await buildIntygPdf(setPdfStatus);
-    resetGeneratedPdf();
-    const name = pdfFileName();
-    const file = new File([blob], name, { type: "application/pdf" });
-    generatedPdf = { file, url: URL.createObjectURL(blob), name };
-    const dl = document.getElementById("pdfDownload");
-    dl.href = generatedPdf.url; dl.download = name; dl.classList.remove("hidden");
-    document.getElementById("btnSharePdf").classList.remove("disabled");
-    setPdfStatus(`PDF klar: ${name} (${(blob.size / 1024 / 1024).toFixed(1)} MB). Tryck på "Dela till mejl".`);
+    const blob = last ? await lastPdf() : await buildIntygPdf(setPdfStatus);
+    visaPdf(blob, last && currentCertificate.pdf_path ? "PDF:en är sparad med intyget" : "PDF klar");
   } catch (e) {
-    console.error(e);
-    setPdfStatus("Kunde inte skapa PDF: " + e.message, true);
+    if (e.message !== "avbruten") { console.error(e); setPdfStatus("Kunde inte skapa PDF: " + e.message, true); }
   } finally {
     btn.classList.remove("disabled");
+    // Bytte användaren till ett annat låst intyg under tiden får det sin tur
+    if (arLast() && currentCertificate.id !== id) sakraPdf();
   }
+}
+
+// Ett låst intyg utan sparad PDF får den så snart det öppnas med nät
+function sakraPdf() {
+  if (arLast() && currentCertificate.pdf_path === null && navigator.onLine) onCreatePdf();
 }
 
 async function onSharePdf() {

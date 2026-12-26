@@ -194,5 +194,7 @@ personnummer) och låter kollegor gå med i firman med enbart inbjudningskoden.
 ## Adminvy (migration 007 och 008)
 
 - **007** lägger till `organizations.disabled` och funktionerna `admin_orgs`, `admin_set_org_disabled`, `admin_remove_user` och `my_org_disabled`. Bara konton med `is_global_admin` kommer åt dem.
+- **011** sparar PDF:en tillsammans med det låsta intyget, så att det alltid är samma fil som hämtas.
+- **010** låser klara intyg: serverns tid, kontrollsumma, rättelser som ny version och logg när ägaren tar bort ett låst intyg. Kör den innan appversionen publiceras. Utan den fungerar appen som förut, utan låsning.
 - **008** låser behörighetskolumnerna: appen får bara ändra namn, telefon och e-post i profilen samt inbjudningskod och firmauppgifter i firman.
 - Adminkontot är ett separat konto utan firma. Registrera det i appen, skapa ingen firma, och kör sedan SQL-raden längst ned i `SQL/007_admin.sql`.
