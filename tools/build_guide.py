@@ -120,9 +120,9 @@ y = step(4, "Fyll i mark, tankar och bädd. Bäddens <b>längd och bredd</b> ger
 y = step(5, "Ta foton på varje moment <b>under arbetets gång</b>, inte i efterhand när allt är övertäckt.", y)
 y = step(6, "Bocka av <b>Villkor för anläggandet</b>. Villkor som gäller fastighetsägaren ligger under "
             "<b>Villkor för driften</b> och ska inte bockas av.", y)
-for i, t in [(7, "Skriv under och tryck <b>Spara och markera klar</b>. Saknas något visar appen vad, och fälten markeras med rött. "
-                 "Vill du fortsätta senare: <b>Spara utkast</b>."),
-             (8, "Skicka till kommunen längst ner: tryck <b>Skapa PDF</b> och sedan <b>Dela till mejl</b>. PDF:en följer med som bilaga "
+for i, t in [(7, "Skriv under och tryck <b>Lås och markera klar</b>. Saknas eller krockar något visar appen vad. "
+                 "Ett låst intyg går inte att ändra. Vill du fortsätta senare: <b>Spara utkast</b>."),
+             (8, "Skicka det <b>låsta</b> intyget till kommunen längst ner: tryck <b>Skapa PDF</b> och sedan <b>Dela till mejl</b>. PDF:en följer med som bilaga "
                  "med ärendemening och text ifyllda. Kommunens adress ligger i urklipp om den inte redan står i Till-fältet. "
                  "Skicka från din egen e-post, så kommer kommunens svar till dig. "
                  "Skicka även intyget till leverantören av avloppsanläggningen – det kan vara ett krav för garantin.")]:
@@ -147,7 +147,11 @@ y = note("Funkar utan täckning",
 y = note("Appen säger ifrån",
          "Appen stoppar eller frågar när något inte stämmer: om beslutet gäller en annan fastighet än intyget, om ett värde "
          "verkar ha fel enhet (t.ex. 1,5 cm när du menar 1,5 m), om förankring markeras <b>Ej aktuellt</b> fast grundvattnet "
-         "kan nå tanken, och om toalettlösningen inte stämmer med anläggningen.", y)
+         "kan nå tanken, om grundvattnet kan stå över tillverkarens gräns, och om toalettlösningen inte stämmer med anläggningen.", y)
+y = note("Låst intyg",
+         "När du låser får intyget tidsstämpel och kontrollkod, och PDF:en sparas i portalen. Står det <b>Ej låst</b> högst upp i "
+         "PDF:en är det inte den som ska till kommunen. Blev något fel trycker du <b>Skapa rättelse</b>, som blir en ny version. "
+         "Den gamla ligger kvar.", y)
 y = note("Känner appen inte igen beslutet?",
          "Fyll i numren och villkoren för hand och bocka i rutan om att villkoren är lästa. Skicka gärna beslutet till "
          "info@avloppinorr.se, så lägger vi till kommunen.", y)
