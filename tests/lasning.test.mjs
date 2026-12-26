@@ -268,3 +268,47 @@ test("ett låst intyg visar exakt det som låstes, även om uträkningen skulle 
   assert.deepEqual(fel, []);
   await ctx.close();
 });
+
+test("autosparning: det ifyllda finns kvar när sidan laddas om, tills det sparas", async () => {
+  const { page, fel, ctx } = await oppnaApp();
+  await medDatabas(page);
+  const bild = () => page.evaluate(() => ({ auto: autosparade().length, rader: document.querySelectorAll("#autosparLista .infobox").length, db: db.certificates.map((c) => c.form_data.fastighetsbeteckning), status: document.getElementById("autosparStatus").textContent }));
+  await page.evaluate(async () => { await openEditor(null); });
+  await page.waitForTimeout(400);
+  await page.evaluate(() => autospara());
+  assert.equal((await bild()).auto, 0, "ett orört intyg ska inte autosparas");
+  const clientId = await page.evaluate(() => {
+    _el().fastighetsbeteckning.value = "Testby 6:1"; _el().badd_langd.value = "8"; skrivUnder();
+    return currentCertificate.client_id;
+  });
+  await page.waitForFunction(() => /^Autosparat/.test(document.getElementById("autosparStatus").textContent), null, { timeout: 5000 });
+  // Senaste ändringen fångas när sidan lämnas, utan att vänta på timern
+  await page.evaluate(() => { _el().badd_bredd.value = "3"; });
+  await page.reload(); await page.waitForFunction(() => typeof openEditor === "function");
+  await medDatabas(page);
+  await page.evaluate(() => goToDashboard());
+  let b = await bild();
+  assert.deepEqual([b.auto, b.rader, b.db, b.status], [1, 1, [], "Avloppsanläggning"]);
+  if (process.env.BILD) await page.screenshot({ path: process.env.BILD + "/autospar.png" });
+  await page.evaluate(() => fortsattAutosparad(autosparade()[0]));
+  assert.deepEqual(await page.evaluate(() => [currentCertificate.client_id, _el().fastighetsbeteckning.value, _el().badd_langd.value, _el().badd_bredd.value, !!currentSignatureData()]), [clientId, "Testby 6:1", "8", "3", true]);
+  await page.evaluate(() => saveCertificate(false));
+  b = await bild();
+  assert.deepEqual([b.auto, b.rader, b.db], [0, 0, ["Testby 6:1"]]);
+
+  // Ändring i ett sparat intyg: kortet erbjuder den, och servern är orörd tills man sparar
+  await page.evaluate(() => openEditor(db.certificates[0].id));
+  await page.waitForTimeout(400);
+  await page.evaluate(async () => { _el().fastighetsbeteckning.value = "Testby 6:2"; await goToDashboard(); });
+  b = await bild();
+  assert.deepEqual([b.auto, b.db], [1, ["Testby 6:1"]]);
+  await page.evaluate(() => document.querySelector("#certList [data-id]").click());
+  await page.waitForFunction(() => _el().fastighetsbeteckning.value === "Testby 6:2");
+  await page.waitForTimeout(400);
+
+  // Låst under tiden: ändringen kan inte användas och skriver inte över något
+  await page.evaluate(async () => { await goToDashboard(); Object.assign(db.certificates[0], { status: "klar", locked_at: "2026-12-26T14:00:00Z" }); await fortsattAutosparad(autosparade()[0]); });
+  assert.deepEqual(await page.evaluate(() => [arLast(), _el().fastighetsbeteckning.value, autosparade().length]), [true, "Testby 6:1", 0]);
+  assert.deepEqual(fel, []);
+  await ctx.close();
+});

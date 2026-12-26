@@ -732,3 +732,5 @@ input.computed { background: #f3f5f8; color: #1a2a44; }
 form.last .add-row, form.last .thumb-del, form.last .sig-reset, form.last .sig-hint, form.last .btn-ghost, form.last #beslutFile { display: none; }
 form.last .signature-area { pointer-events: none; }
 form.last input:disabled, form.last select:disabled, form.last textarea:disabled { opacity: 1; color: inherit; -webkit-text-fill-color: currentColor; }
+/* btn-ghost är ljus för det mörka verktygsfältet. I ljusa rutor behövs mörk text. */
+.las-knappar .btn-ghost, #krockList .btn-ghost { color: var(--navy, #1a3a6e); border-color: currentColor; background: #fff; }

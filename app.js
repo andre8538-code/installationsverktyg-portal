@@ -85,6 +85,10 @@ async function init() {
   window.addEventListener("offline", updateSyncBadge);
   setInterval(() => { if (navigator.onLine && currentProfile) syncPending(); }, 60000);
 
+  setInterval(autospara, 3000);
+  window.addEventListener("pagehide", autospara);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) autospara(); });
+
   await updateSyncBadge();
 
   const { data: { session } } = await sb.auth.getSession();
@@ -396,6 +400,8 @@ async function onLogout() {
       `Vill du ändå logga ut?`);
     if (!ok) { updateSyncBadge(); return; }
   }
+  autospara();
+  autosparBas = null;
   await sb.auth.signOut();
 }
 
@@ -424,6 +430,9 @@ function showView(view) {
 // ==================================================================
 
 async function goToDashboard() {
+  autospara();
+  autosparBas = null;
+  autosparStatus("");
   showView("dashboard");
   document.getElementById("topbarUserName").textContent =
     currentProfile.full_name || currentUser.email;
@@ -438,6 +447,7 @@ async function goToDashboard() {
   }
 
   await loadCertificates();
+  visaAutosparade();
 }
 
 async function populateOrgFilter() {
@@ -519,7 +529,11 @@ function renderCertificateList(list) {
   }).join("");
 
   container.querySelectorAll(".cert-card").forEach(card => {
-    card.onclick = () => openEditor(card.dataset.id || null, card.dataset.clientId || null);
+    card.onclick = () => {
+      const auto = autosparade().find(a => (a.id && a.id === card.dataset.id) || (a.client_id === card.dataset.clientId));
+      if (auto && confirm(`Det finns ändringar från ${autosparTid(auto)} som inte är sparade.\n\nOK = fortsätt med dem\nAvbryt = öppna den sparade versionen (ändringarna ligger kvar i listan)`)) return fortsattAutosparad(auto);
+      openEditor(card.dataset.id || null, card.dataset.clientId || null);
+    };
   });
 }
 
@@ -1033,7 +1047,8 @@ function wireTypMark() {
   });
 }
 
-async function openEditor(id, clientId) {
+async function openEditor(id, clientId, auto) {
+  autosparBas = null; // ingen autosparning medan formuläret fylls
   const form = document.getElementById("certForm");
   lasUppFormular(form);
   form.reset();
@@ -1055,6 +1070,11 @@ async function openEditor(id, clientId) {
     const { data, error } = await sb.from("certificates").select("*").eq("id", id).single();
     if (error) { alert("Kunde inte hämta intyget: " + error.message); return; }
     currentCertificate = data;
+    if (auto && data.locked_at) {
+      taBortAutospar(auto.client_id); auto = null;
+      alert("Intyget är låst, så de osparade ändringarna kan inte användas. Skapa en rättelse om något är fel.");
+    }
+    if (auto) Object.assign(data, { form_data: auto.form_data, signature_data: auto.signature_data });
     populateFormData(form, data.form_data || {});
     migrateOldFields(form, data.form_data || {});
     if (data.signature_data) drawSigFromDataUrl(data.signature_data);
@@ -1071,6 +1091,7 @@ async function openEditor(id, clientId) {
     const pending = await idbGetAll("pending_certificates");
     const rec = pending.find(p => p.client_id === clientId);
     if (!rec) { alert("Hittade inte det lokalt sparade intyget."); return; }
+    if (auto) Object.assign(rec, { form_data: auto.form_data, signature_data: auto.signature_data });
     currentCertificate = { id: null, client_id: clientId, org_id: rec.org_id, form_data: rec.form_data, signature_data: rec.signature_data || null, status: rec.status || "utkast" };
     populateFormData(form, rec.form_data || {});
     migrateOldFields(form, rec.form_data || {});
@@ -1087,8 +1108,13 @@ async function openEditor(id, clientId) {
       status: "utkast",
     };
     document.getElementById("btnDeleteCertificate").classList.add("hidden");
-    restoreAnlaggning(form, {});
-    await prefillInstallator(form).catch(e => console.warn("Kunde inte förifylla installatör", e));
+    if (auto) {
+      Object.assign(currentCertificate, { client_id: auto.client_id, org_id: auto.org_id, form_data: auto.form_data, signature_data: auto.signature_data });
+      populateFormData(form, auto.form_data);
+      migrateOldFields(form, auto.form_data);
+      updateGpsStatus();
+    } else restoreAnlaggning(form, {});
+    if (!auto) await prefillInstallator(form).catch(e => console.warn("Kunde inte förifylla installatör", e));
   }
 
   currentPendingPhotos = (await idbGetAll("pending_photos").catch(() => []))
@@ -1109,6 +1135,7 @@ async function openEditor(id, clientId) {
   sizeSigCanvas();
   if (currentCertificate.signature_data && !sigDirty && !sigCleared) drawSigFromDataUrl(currentCertificate.signature_data);
   window.scrollTo(0, 0);
+  startaAutospar(auto);
   sakraPdf();
 }
 
@@ -1153,6 +1180,7 @@ async function saveCertificate(markDone) {
     if (!confirm("Intyget låses nu med datum och tid.\n\nDärefter kan varken svar, foton eller underskrift ändras. Blir något fel skapar du en rättelse, och då finns det låsta intyget kvar.\n\nVill du låsa intyget?")) return;
   }
   const form = document.getElementById("certForm");
+  autospara(); // stängs sidan mitt i sparandet finns allt kvar
   const formData = collectFormData(form);
 
   if (!currentCertificate.client_id) currentCertificate.client_id = generateUUID();
@@ -1186,6 +1214,7 @@ async function saveCertificate(markDone) {
     if (arLasfel(error)) {
       taBortLasning(payload.client_id);
       await idbPut("pending_certificates", payload); // inget går förlorat: synken gör en rättelse av ändringarna
+      taBortAutospar(payload.client_id);
       sigDirty = false;
       await syncPending();
       await goToDashboard();
@@ -1193,6 +1222,7 @@ async function saveCertificate(markDone) {
     }
     if (error) {
       await idbPut("pending_certificates", payload);
+      taBortAutospar(payload.client_id);
       alert("Kunde inte nå servern — intyget sparades lokalt på enheten och synkas automatiskt senare.");
       sigDirty = false;
       await updateSyncBadge();
@@ -1201,6 +1231,7 @@ async function saveCertificate(markDone) {
     }
 
     currentCertificate = data;
+    taBortAutospar(payload.client_id);
     await idbDelete("pending_certificates", payload.client_id).catch(() => {});
     sigDirty = false;
     await updateSyncBadge();
@@ -1217,6 +1248,7 @@ async function saveCertificate(markDone) {
     syncPending(); // synka ev. köade foton för detta intyg nu när det har ett server-id
   } else {
     await idbPut("pending_certificates", payload);
+    taBortAutospar(payload.client_id);
     currentCertificate = { ...currentCertificate, ...payload };
     sigDirty = false;
     await updateSyncBadge();
@@ -1243,7 +1275,9 @@ async function saveDraftSilently() {
     .select()
     .single();
   if (error) throw error;
+  taBortAutospar(data.client_id);
   currentCertificate = data;
+  autosparBas = JSON.stringify([formData, data.signature_data || null]); // underskriften sparas inte här
 }
 
 async function onDeleteCertificate() {
@@ -1257,6 +1291,7 @@ async function onDeleteCertificate() {
     if (error) { alert("Kunde inte ta bort: " + error.message); return; }
   }
   if (currentCertificate.client_id) {
+    taBortAutospar(currentCertificate.client_id);
     taBortLasning(currentCertificate.client_id);
     await idbDelete("pending_certificates", currentCertificate.client_id).catch(() => {});
     const pendingPhotos = await idbGetAll("pending_photos").catch(() => []);
@@ -2347,6 +2382,89 @@ function compressImage(file, maxDim, quality) {
     };
     img.onerror = reject;
     reader.readAsDataURL(file);
+  });
+}
+
+// ==================================================================
+// AUTOSPARNING
+// Det som fylls i sparas på enheten var tredje sekund och när sidan lämnas.
+// Först vid Spara utkast skickas det till databasen, så att en annan enhets
+// version aldrig skrivs över i bakgrunden.
+// ==================================================================
+
+let autosparBas = null; // formulärets innehåll när det öppnades eller senast sparades. null = av
+
+const autosparNyckel = () => `intyg_autospar_${currentUser ? currentUser.id : ""}`;
+const autosparade = () => { try { return JSON.parse(localStorage.getItem(autosparNyckel())) || []; } catch { return []; } };
+const autosparTid = (a) => new Date(a.tid).toLocaleString("sv-SE", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+
+function autosparStatus(text, fel) {
+  const el = document.getElementById("autosparStatus");
+  el.textContent = text || "Avloppsanläggning";
+  el.style.color = fel ? "#ffb4a8" : "";
+}
+
+function taBortAutospar(clientId) {
+  autosparBas = null;
+  try { localStorage.setItem(autosparNyckel(), JSON.stringify(autosparade().filter(a => a.client_id !== clientId))); } catch (e) { console.warn(e); }
+}
+
+const autosparInnehall = () => JSON.stringify([collectFormData(document.getElementById("certForm")), currentSignatureData()]);
+
+function startaAutospar(auto) {
+  autosparStatus("");
+  if (arLast()) return;
+  if (auto) { autosparBas = "återställt"; return; }
+  // Vänta tills uträkningar vid öppning är klara, så att de inte räknas som ändringar
+  const c = currentCertificate;
+  setTimeout(() => {
+    if (currentCertificate === c && autosparBas === null && !document.getElementById("view-editor").classList.contains("hidden")) autosparBas = autosparInnehall();
+  }, 200);
+}
+
+function autospara() {
+  if (autosparBas === null || !currentUser || !currentCertificate || arLast()) return;
+  const nu = autosparInnehall();
+  if (nu === autosparBas) return;
+  const [form_data, signature_data] = JSON.parse(nu), c = currentCertificate, tid = new Date();
+  try {
+    localStorage.setItem(autosparNyckel(), JSON.stringify([
+      { client_id: c.client_id, id: c.id || null, org_id: c.org_id, bas: c.updated_at || null, form_data, signature_data, tid: tid.toISOString() },
+      ...autosparade().filter(a => a.client_id !== c.client_id)]));
+    autosparBas = nu;
+    autosparStatus(`Autosparat ${tid.toLocaleTimeString("sv-SE", { hour: "2-digit", minute: "2-digit" })}`);
+  } catch (e) {
+    console.warn("Autosparning misslyckades", e);
+    autosparStatus("Autosparas inte!", true);
+  }
+}
+
+async function fortsattAutosparad(a) {
+  if (a.id) {
+    if (!navigator.onLine) { alert("Intyget behöver hämtas från servern. Försök igen när du har nät. Dina ändringar ligger kvar."); return; }
+    const { data, error } = await sb.from("certificates").select("id, updated_at").eq("id", a.id).maybeSingle();
+    if (error) { alert("Kunde inte hämta intyget: " + error.message); return; }
+    if (!data) a = { ...a, id: null }; // borttaget på servern: blir ett nytt intyg
+    else if (a.bas && Date.parse(data.updated_at) !== Date.parse(a.bas)
+      && !confirm("Intyget har sparats på nytt efter att du gjorde ändringarna, kanske på en annan enhet.\n\nVill du ändå fortsätta med dina ändringar? När du sparar ersätter de den andra versionen.")) return;
+  }
+  const koad = !a.id && (await idbGetAll("pending_certificates").catch(() => [])).some(p => p.client_id === a.client_id);
+  await openEditor(a.id, koad ? a.client_id : null, a);
+}
+
+function visaAutosparade() {
+  const box = document.getElementById("autosparLista");
+  box.innerHTML = "";
+  autosparade().filter(a => !currentOrgFilter || a.org_id === currentOrgFilter).forEach(a => {
+    const rad = document.createElement("div"), text = document.createElement("span"), knappar = document.createElement("div");
+    rad.className = "infobox"; rad.style.marginBottom = "0.8rem"; knappar.className = "las-knappar";
+    text.textContent = `Inte sparat: ${a.form_data.fastighetsbeteckning || "intyg utan fastighet"}, ${autosparTid(a)}. Finns bara på den här enheten.`;
+    [["Fortsätt", () => fortsattAutosparad(a)],
+      ["Släng", () => { if (confirm("Släng de osparade ändringarna? Det går inte att ångra.")) { taBortAutospar(a.client_id); visaAutosparade(); } }]].forEach(([namn, fn]) => {
+      const k = document.createElement("button");
+      k.type = "button"; k.className = "btn-ghost"; k.textContent = namn; k.onclick = fn; knappar.appendChild(k);
+    });
+    rad.append(text, knappar); box.appendChild(rad);
   });
 }
 
