@@ -180,3 +180,63 @@ test("utan migration 010 fungerar appen som förut", async () => {
   assert.deepEqual(fel, []);
   await ctx.close();
 });
+
+test("PDF:en sparas en gång med det låsta intyget och är sedan alltid samma fil", async () => {
+  const { page, fel, ctx } = await oppnaApp();
+  await ctx.route("**/npm/jspdf@2.5.2/**", (r) => r.fulfill({ path: path.join(ROT, "node_modules/jspdf/dist/jspdf.umd.min.js"), contentType: "application/javascript" }));
+  await medDatabas(page);
+  const vanta = () => page.waitForFunction(() => /sparad med intyget|Kunde inte/.test(document.getElementById("pdfStatus").textContent), null, { timeout: 15000 });
+  const text = () => page.textContent("#pdfStatus");
+  await page.evaluate(async () => {
+    window.filer = {}; window.byggda = 0;
+    const bygg = buildIntygPdf; buildIntygPdf = (...a) => { byggda++; return bygg(...a); };
+    sb.storage.from = () => ({
+      upload: async (p, b) => { filer[p] = b; return { error: null }; },
+      remove: async (l) => { l.forEach((p) => delete filer[p]); return {}; },
+      download: async (p) => ({ data: filer[p], error: filer[p] ? null : new Error("saknas") }),
+      createSignedUrls: async () => ({ data: [] }),
+    });
+    const rpc = sb.rpc;
+    sb.rpc = async (namn, a) => {
+      const c = db.certificates.find((x) => x.id === a.p_id);
+      if (namn === "save_certificate_pdf") { c.pdf_path ||= a.p_path; return { data: structuredClone(c), error: null }; }
+      const r = await rpc(namn, a);
+      if (namn === "lock_certificate") { c.pdf_path = null; r.data.pdf_path = null; }
+      return r;
+    };
+    await loadCertificates(); await openEditor(null);
+    _el().fastighetsbeteckning.value = "Testby 5:1"; skrivUnder();
+    await saveCertificate(true);
+  });
+  await vanta();
+  assert.match(await text(), /PDF:en är sparad med intyget/);
+  const forsta = await page.evaluate(async () => ({ filer: Object.keys(filer), byggda, bytes: await Object.values(filer)[0].text() }));
+  assert.equal(forsta.filer.length, 1); assert.equal(forsta.byggda, 1);
+  assert.match(forsta.filer[0], /^o\/[0-9a-f-]+\/intyg_\d+\.pdf$/);
+  assert.ok(forsta.bytes.startsWith("%PDF"));
+
+  // Öppna igen och hämta: samma fil, inget byggs om
+  const igen = await page.evaluate(async () => { await openEditor(db.certificates[0].id); await onCreatePdf(); return { samma: await generatedPdf.file.text() === await Object.values(filer)[0].text(), byggda, antal: Object.keys(filer).length }; });
+  assert.deepEqual(igen, { samma: true, byggda: 1, antal: 1 });
+
+  // En annan enhet hann före: dess PDF gäller, och vår städas bort
+  const krock = await page.evaluate(async () => {
+    const c = db.certificates[0]; filer["annan.pdf"] = new Blob(["%PDF annan"]);
+    currentCertificate = { ...structuredClone(c), pdf_path: null }; c.pdf_path = "annan.pdf";
+    await onCreatePdf();
+    return { text: await generatedPdf.file.text(), antal: Object.keys(filer).length };
+  });
+  assert.deepEqual(krock, { text: "%PDF annan", antal: 2 });
+
+  // Saknas ett foto får en ofullständig PDF inte sparas
+  await page.evaluate(async () => {
+    db.certificates[0].pdf_path = null;
+    db.certificate_photos.push({ id: "f", certificate_id: db.certificates[0].id, category_key: "k", storage_path: "borta.jpg" });
+    await openEditor(db.certificates[0].id);
+  });
+  await vanta();
+  assert.match(await text(), /Alla foton kunde inte hämtas/);
+  assert.equal(await page.evaluate(() => db.certificates[0].pdf_path), null);
+  assert.deepEqual(fel, []);
+  await ctx.close();
+});

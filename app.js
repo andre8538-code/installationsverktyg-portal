@@ -1105,6 +1105,7 @@ async function openEditor(id, clientId) {
   sizeSigCanvas();
   if (currentCertificate.signature_data && !sigDirty && !sigCleared) drawSigFromDataUrl(currentCertificate.signature_data);
   window.scrollTo(0, 0);
+  sakraPdf();
 }
 
 function collectFormData(form) {
@@ -1203,7 +1204,7 @@ async function saveCertificate(markDone) {
       const id = data.id;
       await syncPending(); // skickar upp ev. köade foton och låser sedan
       await openEditor(id);
-      if (arLast()) alert("Intyget är låst. Nu kan du skapa PDF:en och skicka den till kommunen.");
+      if (arLast()) alert("Intyget är låst. PDF:en till kommunen finns längst ner.");
       else alert("Intyget är sparat, men inte låst ännu. Det låses så snart alla foton är uppladdade.");
       return;
     }
@@ -2393,6 +2394,7 @@ function visaLas() {
   document.getElementById("btnMarkDone").classList.toggle("hidden", last);
   document.getElementById("btnSaveCertificate").classList.toggle("hidden", last);
   document.getElementById("btnPrint").textContent = last ? "Skriv ut" : "Skriv ut utkast";
+  document.getElementById("btnCreatePdf").textContent = last ? "📄 Hämta PDF" : "📄 Skapa PDF";
   document.getElementById("lasTips").classList.toggle("hidden", last || !lasningFinns);
   if (last && !(currentProfile.role === "owner" || currentProfile.is_global_admin)) {
     document.getElementById("btnDeleteCertificate").classList.add("hidden");

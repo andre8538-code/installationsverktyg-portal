@@ -55,10 +55,23 @@ select pg_temp.nekas($$insert into certificate_photos (certificate_id, org_id, c
 select pg_temp.sant(pg_temp.rader('delete from storage.objects') = 0, 'låsta filer får inte tas bort');
 select pg_temp.nekas('truncate certificates cascade', '42501');
 
+-- Sparad PDF
+select pg_temp.nekas($$update certificates set pdf_path = 'x'$$, 'IL002');
+select pg_temp.nekas($$select save_certificate_pdf('c0000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000000/annat/intyg_1.pdf')$$, 'IL003');
+select pg_temp.nekas($$select save_certificate_pdf('c0000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000000/c0000000-0000-0000-0000-000000000001/intyg_1.pdf')$$, 'IL003'); -- inte uppladdad
+reset role;
+insert into storage.objects (bucket_id, name, metadata) select 'certificate-photos', '10000000-0000-0000-0000-000000000000/c0000000-0000-0000-0000-000000000001/intyg_' || n || '.pdf', '{"eTag":"p","size":3}' from generate_series(1, 2) n;
+set role authenticated;
+select pg_temp.sant(pdf_path like '%intyg_1.pdf' and pdf_etag = 'p', 'PDF kopplad') from save_certificate_pdf('c0000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000000/c0000000-0000-0000-0000-000000000001/intyg_1.pdf');
+select pg_temp.sant(pdf_path like '%intyg_1.pdf', 'första PDF:en gäller') from save_certificate_pdf('c0000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000000/c0000000-0000-0000-0000-000000000001/intyg_2.pdf');
+select pg_temp.sant(pg_temp.rader('delete from storage.objects') = 1, 'bara den överblivna PDF:en får tas bort');
+select pg_temp.sant(verify_certificate('c0000000-0000-0000-0000-000000000001'), 'stämmer med PDF');
+select pg_temp.nekas($$update certificates set form_data = '{}'$$, 'IL001');
+
 -- Rättelse
 select create_revision('c0000000-0000-0000-0000-000000000001') as ny \gset
 select pg_temp.sant(create_revision('c0000000-0000-0000-0000-000000000001') = :'ny', 'bara en rättelse per version');
-select pg_temp.sant(version = 2 and locked_at is null and signature_data is null and status = 'utkast' and form_data->>'datum_underskrift' = '' and form_data->>'a' = '1', 'rättelsens innehåll') from certificates where id = :'ny';
+select pg_temp.sant(version = 2 and locked_at is null and signature_data is null and status = 'utkast' and form_data->>'datum_underskrift' = '' and pdf_path is null and form_data->>'a' = '1', 'rättelsens innehåll') from certificates where id = :'ny';
 select pg_temp.sant(count(*) = 1, 'foto följer med') from certificate_photos where certificate_id = :'ny';
 select pg_temp.nekas(format($$update certificates set replaces_id = null where id = %L$$, :'ny'), 'IL002');
 delete from certificate_photos where certificate_id = :'ny';
@@ -74,10 +87,10 @@ set test.uid = '00000000-0000-0000-0000-00000000000d';
 select admin_remove_user('00000000-0000-0000-0000-00000000000b');
 set role authenticated; set test.uid = '00000000-0000-0000-0000-00000000000a';
 select pg_temp.sant(verify_certificate('c0000000-0000-0000-0000-000000000001'), 'summan håller när användaren tas bort');
-select pg_temp.sant(cardinality(delete_locked_certificate('c0000000-0000-0000-0000-000000000001')) = 2, 'filerna att städa');
+select pg_temp.sant(cardinality(delete_locked_certificate('c0000000-0000-0000-0000-000000000001')) = 3, 'filerna att städa');
 select pg_temp.sant(count(*) = 1, 'logg') from certificate_deletions;
 select pg_temp.sant(verify_certificate(:'ny'), 'rättelsen håller när originalet tas bort');
-select pg_temp.sant(pg_temp.rader('delete from storage.objects') = 2, 'nu får filerna städas');
+select pg_temp.sant(pg_temp.rader('delete from storage.objects') = 3, 'nu får filerna städas');
 reset role;
 -- Någon ändrar vid sidan av appen: kontrollen upptäcker det
 alter table certificates disable trigger trg_certificates_lock;
