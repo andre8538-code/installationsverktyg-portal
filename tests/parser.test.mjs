@@ -56,3 +56,23 @@ test("Skellefteå-format (påhittade rader)", () => {
   assert.ok(r.forslag.slutenTank, "sluten tank ska föreslås");
   assert.ok(r.fotokrav.length >= 3, "kommunens fotokrav för sluten tank ska läggas till");
 });
+
+const umea = (nr, avser, bakgrund) => ["BESLUT", "Datum Ärendenr", "2026-01-15 2025-9999", "Beslutsnr Fastighet", `${nr} Testby 1:1`,
+  `Tillståndet avser en ${avser} och en infiltrationsanläggning.`, "Tillståndet är förenat med följande villkor:",
+  "1. Anläggningen ska placeras och utföras enligt inlämnade handlingar.", "Lagstöd", bakgrund].map((text) => ({ page: 1, text }));
+
+test("befintlig slamavskiljare föreslås bara när den ska användas igen", () => {
+  const b = (...a) => P.parseBeslutLines(umea(...a));
+  assert.deepEqual(b("2026-999", "befintlig slamavskiljare med våtvolym 2,5 m3", "Ansökan avser en befintlig Testtank slamavskiljare med våtvolym 2,5 m3.").forslag.befintligSa,
+    { fabrikat: "Testtank", vatvolym: "2.5", extratank: false });
+  assert.equal(b("2026-999", "slamavskiljare med våtvolym 2 m3", "Befintlig slamavskiljare kommer att återanvändas i den nya anläggningen.").forslag.befintligSa.vatvolym, "2");
+  assert.equal(b("2026-999", "slamavskiljare med våtvolym 3 m3", "Befintlig slamavskiljare ska tas ur bruk och får inte användas.").forslag.befintligSa, null);
+  assert.equal(b("2026-999", "befintlig slamavskiljare med våtvolym 2 m3", "Befintlig slamavskiljare ingår och får en ny tank i serie.").forslag.befintligSa.extratank, true);
+});
+
+test("reviderat beslutsnummer läses rätt", () => {
+  const r = P.parseBeslutLines(umea("2025-888rev.", "slamavskiljare", "."));
+  assert.equal(r.beslutsnr, "2025-888rev");
+  assert.equal(r.arendenr, "2025-9999");
+  assert.equal(r.fastighet, "Testby 1:1");
+});

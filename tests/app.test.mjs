@@ -101,3 +101,66 @@ test("alla modeller går att välja i formuläret och får sina kontrollpunkter"
   assert.deepEqual(fel, []);
   await ctx.close();
 });
+
+test("befintlig slamavskiljare: egna kontrollpunkter, täthetsfråga och extratank", async () => {
+  const { page, fel, ctx } = await oppnaApp();
+  const r = await page.evaluate(() => {
+    const form = document.getElementById("certForm"), el = form.elements, ut = {};
+    for (let p = form; p; p = p.parentElement) p.classList.remove("hidden"); // utan inloggning är vyn dold, och dolda fält kontrolleras inte
+    restoreAnlaggning(form, {});
+    const valj = (n, v) => { el[n].value = v; el[n].dispatchEvent(new Event("change", { bubbles: true })); el[n].dispatchEvent?.(new Event("input", { bubbles: true })); };
+    const ids = (n = 1) => currentKontrollpunkter(n).map((k) => k.id);
+    const dold = (id) => document.getElementById(id).classList.contains("hidden");
+    const fel = () => findMissing().problems.join("|");
+    ut.nyFranStart = el.sa_ny.value;
+    valj("sa_ny", "Befintlig");
+    ut.typ = el.anl_typ.value;
+    valj("bef_vatvolym", "2"); valj("bef_fabrikat", "Testtank"); valj("anl_efter", "Infiltration");
+    ut.bef = ids(); ut.katalogDold = dold("anlKatalog"); ut.nyaTankfragorDolda = dold("saTathetWrap");
+    ut.text = el.typ_anlaggning.value;
+    ut.utanSvar = /täthetskontroll/.test(fel()); ut.kraverFabrikat = /Fabrikat|Modell/.test(fel());
+    [...el.bef_tathet].find((x) => x.value === "Oklart").click();
+    ut.oklartStoppar = /täthetskontroll/.test(fel());
+    ut.pdf = collectPdfBlocks(form).filter((b) => /befintlig tank|täthetskontroll/.test(b.label || "")).map((b) => b.value);
+    const sparat = collectFormData(form);
+    form.reset(); restoreAnlaggning(form, {}); populateFormData(form, sparat); restoreAnlaggning(form, sparat);
+    ut.efterSparning = ids();
+    valj("sa_ny", "Befintlig + ny extratank i serie"); valj("anl_fabrikat", "annat"); valj("anl_modell", "annat");
+    ut.extra = ids(); ut.katalogSyns = !dold("anlKatalog");
+    valj("anl_typ", "sluten"); ut.sluten = ids().some((i) => /^(bs|xt)_/.test(i)); ut.slutenFraga = dold("saNyWrap");
+    form.reset(); restoreAnlaggning(form, { anl_typ: "sla", anl_fabrikat: "baga", anl_modell: "baga_slamavskiljare", sa_ny: null });
+    ut.gammalt = [el.sa_ny.value, ids().includes("g_skador")];
+    return ut;
+  });
+  assert.equal(r.nyFranStart, "Ny");
+  assert.equal(r.typ, "sla");
+  assert.deepEqual(r.bef, ["bs_skick", "bs_anslutning", "e_enligt", "e_fall", "e_luftning"]);
+  assert.deepEqual(r.efterSparning, r.bef);
+  assert.ok(r.katalogDold && r.nyaTankfragorDolda);
+  assert.equal(r.text, "Befintlig slamavskiljare (Testtank, 2 m³)");
+  assert.ok(r.utanSvar, "frågan om täthetskontroll måste besvaras");
+  assert.ok(!r.oklartStoppar, "Oklart är ett giltigt svar");
+  assert.ok(!r.kraverFabrikat);
+  assert.deepEqual(r.pdf, ["Testtank", "2 m3", "Oklart"]);
+  for (const k of ["g_skador", "an_anvisning", "bs_skick", "xt_serie", "xt_tror"]) assert.ok(r.extra.includes(k), k);
+  assert.ok(r.katalogSyns && !r.sluten && r.slutenFraga);
+  assert.deepEqual(r.gammalt, ["Ny", true]);
+  assert.deepEqual(fel, []);
+  await ctx.close();
+});
+
+test("GPS hämtas bara när man trycker på knappen", async () => {
+  const { page, fel, ctx } = await oppnaApp();
+  const r = await page.evaluate(async () => {
+    let anrop = 0;
+    Object.defineProperty(navigator, "geolocation", { configurable: true, value: { getCurrentPosition: (ok) => { anrop++; ok({ coords: { latitude: 1, longitude: 2, accuracy: 5 } }); } } });
+    currentProfile = { id: "p", org_id: "o" };
+    try { await openEditor(null); } catch (e) { return { fel: String(e) }; }
+    const efterNytt = anrop, lat = _el().gps_lat.value;
+    captureGPS();
+    return { efterNytt, lat, efterKnapp: anrop, lat2: _el().gps_lat.value };
+  });
+  assert.deepEqual(r, { efterNytt: 0, lat: "", efterKnapp: 1, lat2: "1.000000" });
+  assert.deepEqual(fel, []);
+  await ctx.close();
+});

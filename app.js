@@ -46,6 +46,7 @@ const PHOTO_CATEGORIES = [
   { group: "Kommunens kontrollpunkter", items: [
     { key: "oversikt_hus", label: "Översiktsbild: anläggningens läge i förhållande till huset" },
     { key: "slamavskiljare_tror", label: "Slamavskiljare med T-rör / utlopp" },
+    { key: "tathetskontroll_checklista", label: "Ägarens täthetskontroll av befintlig slamavskiljare (frivilligt: fota checklistan)" },
     { key: "fordelningsbrunn_foto", label: "Fördelningsbrunn" },
     { key: "fosforrening_foto", label: "Fosforrening" },
     { key: "grundvattenror_foto", label: "Grundvattenrör" },
@@ -231,7 +232,7 @@ function wireStaticButtons() {
   };
   document.getElementById("btnDeleteCertificate").onclick = onDeleteCertificate;
   document.getElementById("btnSyncNow").onclick = syncPending;
-  document.getElementById("btnGpsCapture").onclick = () => captureGPS(false);
+  document.getElementById("btnGpsCapture").onclick = captureGPS;
 
   const orgFilterSelect = document.getElementById("orgFilterSelect");
   if (orgFilterSelect) {
@@ -1063,7 +1064,6 @@ async function openEditor(id, clientId) {
     document.getElementById("btnDeleteCertificate").classList.add("hidden");
     restoreAnlaggning(form, {});
     await prefillInstallator(form).catch(e => console.warn("Kunde inte förifylla installatör", e));
-    captureGPS(true); // försök hämta position automatiskt för nya intyg
   }
 
   currentPendingPhotos = (await idbGetAll("pending_photos").catch(() => []))
@@ -1232,13 +1232,48 @@ function fillSelect(sel, items, placeholder, value) {
 const ANL_SLOT = {
   1: { typ: "anl_typ", fab: "anl_fabrikat", mod: "anl_modell", efter: "anl_efter", annat: "typ_anlaggning_annat",
        sammanf: "typ_anlaggning", kontroll: "kontroll_json", vatten: "anl1_vatten",
-       list: "kontrollList", kalla: "kontrollKalla", fakta: "anlFakta", annatWrap: "anlAnnatWrap" },
+       list: "kontrollList", kalla: "kontrollKalla", fakta: "anlFakta", annatWrap: "anlAnnatWrap",
+       ny: "sa_ny", nyWrap: "saNyWrap", katalog: "anlKatalog", bef: "bef_", befBlock: "befBlock" },
   2: { typ: "anl2_typ", fab: "anl2_fabrikat", mod: "anl2_modell", efter: "anl2_efter", annat: "anl2_annat",
        sammanf: "anl2_sammanf", kontroll: "kontroll2_json", vatten: "anl2_vatten",
-       list: "kontrollList2", kalla: "kontrollKalla2", fakta: "anlFakta2", annatWrap: "anlAnnatWrap2" },
+       list: "kontrollList2", kalla: "kontrollKalla2", fakta: "anlFakta2", annatWrap: "anlAnnatWrap2",
+       ny: "sa2_ny", nyWrap: "saNyWrap2", katalog: "anlKatalog2", bef: "bef2_", befBlock: "befBlock2" },
 };
 const _el = () => document.getElementById("certForm").elements;
 const anl2Aktiv = () => _el().anl2_aktiv.value === "1";
+
+// ---------- Befintlig slamavskiljare ----------
+// Sluten tank har ingen slamavskiljare, så där gäller aldrig valet.
+function harBefintlig(n = 1) {
+  const S = ANL_SLOT[n], el = _el();
+  return el[S.typ].value !== "sluten" && [SA_BEF, SA_BEF_EXTRA].includes(el[S.ny].value);
+}
+// Bara en befintlig tank följd av bädd: ingen ny tank att välja fabrikat och modell för.
+// Vid minireningsverk är det verket som är nytt, så där behövs katalogen fortfarande.
+function utanNyTank(n = 1) {
+  const S = ANL_SLOT[n], el = _el();
+  return harBefintlig(n) && el[S.ny].value === SA_BEF && ["", "sla"].includes(el[S.typ].value);
+}
+
+function updateBefintlig(n = 1) {
+  const S = ANL_SLOT[n], el = _el();
+  const visa = (id, on) => document.getElementById(id).classList.toggle("hidden", !on);
+  if (!el[S.ny].value) el[S.ny].value = "Ny"; // äldre intyg saknar svaret eller hade "Ej aktuellt"
+  visa(S.nyWrap, el[S.typ].value !== "sluten");
+  visa(S.befBlock, harBefintlig(n));
+  visa(S.befBlock + "Datum", el[S.bef + "tathet"].value === "Ja");
+  visa(S.befBlock + "Extra", harBefintlig(n) && el[S.ny].value === SA_BEF_EXTRA);
+  visa(S.katalog, !utanNyTank(n));
+  // Frågorna om den nya tanken gäller hela intyget: göm dem bara om ingen delanläggning har en ny tank
+  const nyTank = !utanNyTank(1) || (anl2Aktiv() && !utanNyTank(2));
+  ["saVolymWrap", "saTrorWrap", "saTathetWrap"].forEach(id => visa(id, nyTank));
+}
+
+function befintligText(n = 1) {
+  const S = ANL_SLOT[n], el = _el();
+  const del = [el[S.bef + "fabrikat"].value.trim(), el[S.bef + "vatvolym"].value ? el[S.bef + "vatvolym"].value.replace(".", ",") + " m³" : ""].filter(Boolean);
+  return "Befintlig slamavskiljare" + (del.length ? ` (${del.join(", ")})` : "");
+}
 
 function efterAlternativ(n) {
   const typ = _el()[ANL_SLOT[n].typ].value;
@@ -1272,14 +1307,18 @@ function onAnlModellChanged(n = 1) {
   if (typeof n !== "number") n = 1;
   const S = ANL_SLOT[n], el = _el();
   const m = anlModell(el[S.fab].value, el[S.mod].value);
+  updateBefintlig(n);
+  const bara = utanNyTank(n);
   const annat = el[S.fab].value === "annat";
-  document.getElementById(S.annatWrap).classList.toggle("hidden", !annat);
-  document.getElementById(S.fakta).textContent = m && m.fakta ? m.fakta : "";
+  document.getElementById(S.annatWrap).classList.toggle("hidden", !annat || bara);
+  document.getElementById(S.fakta).textContent = m && m.fakta && !bara ? m.fakta : "";
   const fab = anlFabrikat(el[S.fab].value);
   const typLabel = el[S.typ].value === "sluten" ? "Sluten tank" : "";
   // Läsbar sammanfattning sparas också i ett eget fält, för listor och äldre vyer
   el[S.sammanf].value = annat ? ((typLabel ? typLabel + ", " : "") + (el[S.annat].value.trim() || "Annat"))
     : (m ? (m.label.startsWith(fab.label) || m.label.includes("BAGA") ? m.label : `${fab.label} ${m.label}`) : "");
+  if (bara) el[S.sammanf].value = befintligText(n);
+  else if (harBefintlig(n)) el[S.sammanf].value = [befintligText(n), el[S.sammanf].value].filter(Boolean).join(" + ");
   renderKontroll(n);
 }
 
@@ -1316,6 +1355,8 @@ function visaAnl2(on) {
   document.getElementById("btnAnl2Add").classList.toggle("hidden", on);
   document.getElementById("anl1Rubrik").classList.toggle("hidden", !on);
   el.anl2_vatten.required = on;
+  updateBefintlig(1);
+  updateBefintlig(2);
 }
 
 // Torrtoalett/förbränning: ingen WC-anläggning, bara BDT
@@ -1336,6 +1377,13 @@ function wireAnlaggning() {
     el[S.efter].addEventListener("change", () => renderKontroll(n));
     el[S.annat].addEventListener("input", () => onAnlModellChanged(n));
     el[S.vatten].addEventListener("change", () => renderKontroll(n));
+    el[S.ny].addEventListener("change", () => {
+      if (harBefintlig(n) && !el[S.typ].value) { el[S.typ].value = "sla"; refreshAnlSelects(undefined, n); }
+      else onAnlModellChanged(n);
+      resetGeneratedPdf();
+    });
+    ["fabrikat", "vatvolym"].forEach(f => el[S.bef + f].addEventListener("input", () => onAnlModellChanged(n)));
+    [...el[S.bef + "tathet"]].forEach(r => r.addEventListener("change", () => updateBefintlig(n)));
   });
   el.toalett.addEventListener("change", () => { updateToalett(); renderKontroll(1); renderKontroll(2); });
   document.getElementById("btnAnl2Add").onclick = () => {
@@ -1345,8 +1393,10 @@ function wireAnlaggning() {
   };
   document.getElementById("btnAnl2Remove").onclick = () => {
     if (!confirm("Ta bort delanläggning 2 och dess kontrollpunkter?")) return;
-    ["anl2_typ", "anl2_fabrikat", "anl2_modell", "anl2_efter", "anl2_annat", "anl2_byggnad", "anl2_vatten", "anl2_sammanf", "kontroll2_json"]
+    ["anl2_typ", "anl2_fabrikat", "anl2_modell", "anl2_efter", "anl2_annat", "anl2_byggnad", "anl2_vatten", "anl2_sammanf", "kontroll2_json",
+      "sa2_ny", "bef2_fabrikat", "bef2_vatvolym", "bef2_kammare", "bef2_alder", "bef2_tathet_datum"]
       .forEach(k => { if (el[k]) el[k].value = ""; });
+    [...el.bef2_tathet].forEach(r => { r.checked = false; });
     refreshAnlSelects(undefined, 2);
     visaAnl2(false);
     resetGeneratedPdf();
@@ -1358,13 +1408,17 @@ function currentKontrollpunkter(n = 1) {
   if (n === 2 && !anl2Aktiv()) return [];
   const typ = el[S.typ].value;
   const m = anlModell(el[S.fab].value, el[S.mod].value);
-  if (!m) return [];
+  const bara = utanNyTank(n);
+  if (!m && !bara) return [];
   const efterVal = el[S.efter].value;
   const efter = efterVal && ![EFTER_INGEN, EFTER_GEMENSAM, "Utsläpp direkt till dike"].includes(efterVal) ? KONTROLL_EFTERSTEG : [];
+  if (bara) return [...KONTROLL_BEFINTLIG, ...efter];
+  const befintlig = harBefintlig(n)
+    ? [...KONTROLL_BEFINTLIG, ...(el[S.ny].value === SA_BEF_EXTRA ? KONTROLL_EXTRATANK : [])] : [];
   // Sluten tank: allmänna punkter om modellen inte har egna för sluten tank
   const egna = typ === "sluten" ? (m.typ === "sluten" ? [...KONTROLL_SLUTEN_BAS, ...m.kontroll] : KONTROLL_SLUTEN) : m.kontroll;
   const gemensam = KONTROLL_GEMENSAM.filter(k => !(m.utan || []).includes(k.id));
-  return [...gemensam, ...egna, ...efter];
+  return [...gemensam, ...egna, ...befintlig, ...efter];
 }
 
 // ---------- Förankring: får inte vara "Ej aktuellt" när grundvattnet kan nå tanken ----------
@@ -1418,8 +1472,9 @@ function renderKontroll(n = 1) {
   const box = document.getElementById(S.list);
   const m = anlModell(el[S.fab].value, el[S.mod].value);
   const slutenAllman = el[S.typ].value === "sluten" && m && m.typ !== "sluten";
-  document.getElementById(S.kalla).textContent = m
-    ? `Källa: ${slutenAllman ? "Allmänna kontrollpunkter för sluten tank – följ även tillverkarens anvisning" : m.kalla}` : "";
+  document.getElementById(S.kalla).textContent = utanNyTank(n)
+    ? "Befintlig slamavskiljare återanvänds. Entreprenören intygar bara det som är sett och utfört vid inkopplingen, inte tankens täthet eller invändiga skick."
+    : m ? `Källa: ${slutenAllman ? "Allmänna kontrollpunkter för sluten tank – följ även tillverkarens anvisning" : m.kalla}` : "";
   const list = currentKontrollpunkter(n);
   if (!list.length) {
     box.innerHTML = '<p class="hint">Välj typ, fabrikat och modell så visas kontrollpunkterna här.</p>';
@@ -1570,6 +1625,19 @@ async function handleBeslutUpload(input) {
     forslagNotes.push(fs.bdt
       ? "Beslutet gäller sluten tank för WC och en anläggning för BDT – två delanläggningar är förberedda under Anläggning."
       : "Beslutet gäller sluten tank – typen är förvald under Anläggning.");
+  }
+  // Befintlig slamavskiljare som återanvänds: förvälj, men skriv aldrig över ett eget val
+  if (fs.befintligSa) {
+    const n = fs.slutenTank && anl2Aktiv() ? 2 : 1;
+    const S = ANL_SLOT[n];
+    if (["", "sla"].includes(el[S.typ].value) && !el[S.fab].value && !harBefintlig(n)) {
+      fillSelect(el[S.typ], ANL_TYPER, "Välj typ…", "sla");
+      el[S.ny].value = fs.befintligSa.extratank ? SA_BEF_EXTRA : SA_BEF;
+      if (fs.befintligSa.vatvolym) el[S.bef + "vatvolym"].value = fs.befintligSa.vatvolym;
+      if (fs.befintligSa.fabrikat) el[S.bef + "fabrikat"].value = fs.befintligSa.fabrikat;
+      refreshAnlSelects(undefined, n);
+      forslagNotes.push("Beslutet gäller en befintlig slamavskiljare – det är förvalt under Anläggning. Kontrollera uppgifterna och svara på om du har sett täthetskontrollen.");
+    }
   }
   const adressSaknas = !el.adress1_linje1.value.trim() || !el.adress1_postnr.value.trim() || !el.adress1_stad.value.trim();
 
@@ -1754,7 +1822,7 @@ function findMissing() {
       missingGroups.push(fg);
     }
   });
-  if (el.anl_fabrikat.value === "annat" && !el.typ_anlaggning_annat.value.trim()) {
+  if (el.anl_fabrikat.value === "annat" && !el.typ_anlaggning_annat.value.trim() && !utanNyTank(1)) {
     problems.push("ange fabrikat och modell (Annat)");
     missingGroups.push(el.typ_anlaggning_annat.closest(".field-group"));
   }
@@ -1762,7 +1830,7 @@ function findMissing() {
   slots.forEach(n => {
     const S = ANL_SLOT[n];
     const namn = slots.length > 1 ? ` (delanläggning ${n})` : "";
-    if (el[S.fab].value === "annat" && !el[S.annat].value.trim()) {
+    if (el[S.fab].value === "annat" && !el[S.annat].value.trim() && !utanNyTank(n)) {
       problems.push("ange fabrikat och modell (Annat)" + namn);
       missingGroups.push(el[S.annat].closest(".field-group"));
     }
@@ -1880,10 +1948,12 @@ function printWithFileName() {
 // GPS
 // ==================================================================
 
-function captureGPS(auto) {
+// Hämtas bara när entreprenören trycker på knappen. Intyget förbereds ofta hemma, och då
+// skulle en automatisk position peka på fel plats.
+function captureGPS() {
   const statusEl = document.getElementById("gpsStatus");
   if (!navigator.geolocation) {
-    if (!auto) alert("Denna enhet/webbläsare stödjer inte GPS.");
+    alert("Denna enhet/webbläsare stödjer inte GPS.");
     return;
   }
   statusEl.textContent = "Hämtar position…";
@@ -1897,9 +1967,7 @@ function captureGPS(auto) {
       updateGpsStatus();
     },
     (err) => {
-      statusEl.textContent = auto
-        ? "Automatisk position ej tillgänglig — hämta manuellt eller fyll i själv nedan."
-        : "Kunde inte hämta position: " + err.message;
+      statusEl.textContent = "Kunde inte hämta position: " + err.message;
     },
     { enableHighAccuracy: true, timeout: 15000 }
   );

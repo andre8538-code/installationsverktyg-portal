@@ -222,10 +222,10 @@ async function buildIntygPdf(onProgress) {
     const S = ANL_SLOT[n];
     const m = anlModell(el[S.fab].value, el[S.mod].value);
     sub("Kontrollpunkter enligt installationsanvisningen");
-    if (m) {
+    if (m || utanNyTank(n)) {
       const kalla = document.getElementById(S.kalla).textContent.replace(/^Källa: /, "") || m.kalla;
       doc.setFont("helvetica", "italic"); doc.setFontSize(8); doc.setTextColor(...GREY);
-      doc.splitTextToSize(`Källa: ${kalla}`, W - 2 * M).forEach(l => { ensure(4); doc.text(l, M, y + 3); y += 4; });
+      doc.splitTextToSize(utanNyTank(n) ? kalla : `Källa: ${kalla}`, W - 2 * M).forEach(l => { ensure(4); doc.text(l, M, y + 3); y += 4; });
       y += 1;
     }
     list.forEach(k => {

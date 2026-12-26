@@ -207,7 +207,7 @@ function parseBeslutLines(lines) {
   // Nummer och datum. Umeå/Piteå: rubrikrad följd av värden. Luleå/Gävle/Haparanda: ett diarienummer.
   if ((m = after(/^Datum\s+Ärende(nr|nummer)$/i).match(/(\d{4}-\d{2}-\d{2})\s+(\S+)/))) { res.beslutsdatum = m[1]; res.arendenr = m[2]; }
   if (!res.arendenr && (m = after(/^Beslut\s+Diarienummer$/i).match(/(\d{4}-\d{2}-\d{2})\s+(\d{4}[.-]\d+)/))) { res.beslutsdatum = m[1]; res.arendenr = m[2]; }
-  if ((m = after(/^Beslutsnr\s+Fastighet/i).match(/(\d{4}-\d+)\s+(.+)/))) { res.beslutsnr = m[1]; res.fastighet = m[2].trim(); }
+  if ((m = after(/^Beslutsnr\s+Fastighet/i).match(/(\d{4}-\d+(?:\s?rev\w*)?)\.?\s+(.+)/i))) { res.beslutsnr = m[1]; res.fastighet = m[2].trim(); } // "2025-123rev."
   if (!res.beslutsnr && (m = all.match(/Beslutsnummer:?\s*(\d{4}-\d+)/i))) res.beslutsnr = m[1];
   if (!res.arendenr) {
     const dnr = [...all.matchAll(/Dnr:?\s*([A-ZÅÄÖ][A-Za-zåäö]{0,4}-\d{4}-\d+(?::\d+)?)/g)].map(x => x[1]).sort((a, b) => b.length - a.length)[0]
@@ -278,8 +278,25 @@ function parseBeslutLines(lines) {
   if (!res.handlaggare) { const i = L.findIndex(t => /^(Miljöinspektör|Miljö- och hälsoskyddsinspektör)$/i.test(t)); if (i > 0) res.handlaggare = `${L[i - 1]}, ${L[i]}`; }
   if ((m = all.match(/\b([a-zåäö]+\.[a-zåäö.]+@(?!gmail|hotmail|live|outlook)[\w-]+\.se)\b/i) || text.match(/e-post ([\w.]+@[\w-]+\.se)/i))) res.handlaggare_epost = m[1];
 
+  // Befintlig slamavskiljare som ska användas igen. Söks i hela texten: ibland står "befintlig"
+  // bara i bakgrunden och inte i själva beslutsmeningen.
+  const BEF = /[Bb]efintliga?\s+(?:([A-ZÅÄÖ][\wåäöÅÄÖ-]+)\s+)?slamavskiljare/;
+  const bort = /tas ur bruk|tas bort|grävs (?:upp|bort)|fylls igen|ersätt|byts ut|skrotas|avvecklas|slopas|inte (?:användas|återanvändas)/i;
+  const kvar = /avser|återanvänd|användas|ingå|behåll|täthetskontroll/i;
+  const befM = text.split(/\.\s+/).filter(x => BEF.test(x) && kvar.test(x) && !bort.test(x));
+  let befintligSa = null;
+  if (befM.length) {
+    const volym = [...befM, text].map(x => x.match(/slamavskiljaren?\s+med\s+våtvolym(?:en)?\s*(?:på\s*)?(\d+(?:[.,]\d+)?)\s*m/i)).find(Boolean);
+    befintligSa = {
+      fabrikat: befM.map(x => x.match(BEF)[1]).find(Boolean) || "",
+      vatvolym: volym ? volym[1].replace(",", ".") : "",
+      extratank: befM.some(x => /i serie|extratank|extra tank|kompletteras med/i.test(x)),
+    };
+  }
+
   // Förslag på delanläggningar: sluten tank för WC och/eller separat BDT-anläggning
   res.forslag = {
+    befintligSa,
     slutenTank: /sluten tank/i.test(text),
     bdt: /(anmälan|anmäldes|även inrätta)[^.]{0,200}(bad-, disk-,? och tvättvatten|\bBDT\b)/i.test(text),
   };

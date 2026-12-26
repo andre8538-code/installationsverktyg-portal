@@ -447,11 +447,11 @@
       <input type="hidden" name="gps_accuracy_m">
       <input type="hidden" name="gps_captured_at">
       <div style="display:flex;gap:0.6rem;align-items:center;margin-top:0.6rem;flex-wrap:wrap;">
-        <button type="button" class="btn-ghost" id="btnGpsCapture">📍 Hämta position nu</button>
+        <button type="button" class="btn-ghost" id="btnGpsCapture">📍 Hämta position (tryck på plats)</button>
         <a href="#" id="gpsMapLink" target="_blank" rel="noopener" class="hint hidden" style="text-decoration:underline;">Visa på karta</a>
       </div>
       <p class="hint" id="gpsStatus"></p>
-      <p class="hint">Hämtas automatiskt för nya intyg om enheten tillåter GPS. Går även att fylla i eller rätta manuellt i efterhand.</p>
+      <p class="hint">Stå vid anläggningen när du trycker. Positionen hämtas aldrig av sig själv. Går även att fylla i eller rätta för hand.</p>
     </div>
 
     <!-- ── ANLÄGGNING ── -->
@@ -501,7 +501,50 @@
       <label>Typ av anläggning <span class="req">*</span></label>
       <select name="anl_typ" id="anlTyp"></select>
     </div>
-    <div class="grid-2">
+    <div class="field-group" id="saNyWrap">
+      <label>Slamavskiljare / tank är</label>
+      <select name="sa_ny">
+        <option>Ny</option>
+        <option>Befintlig</option>
+        <option>Befintlig + ny extratank i serie</option>
+      </select>
+    </div>
+    <div class="anl-block hidden" id="befBlock">
+      <div class="sub-header">Befintlig slamavskiljare</div>
+      <div class="grid-2">
+        <div class="field-group">
+          <label>Fabrikat, befintlig tank (om känt)</label>
+          <input type="text" name="bef_fabrikat" placeholder="t.ex. Uponor, eller okänt">
+        </div>
+        <div class="field-group">
+          <label>Våtvolym, befintlig tank <span class="req">*</span></label>
+          <div class="input-unit"><input type="number" name="bef_vatvolym" step="0.1"><span>m3</span></div>
+        </div>
+        <div class="field-group">
+          <label>Antal kammare, befintlig tank</label>
+          <input type="number" name="bef_kammare" min="1" max="9">
+        </div>
+        <div class="field-group">
+          <label>Ålder, befintlig tank (ungefär)</label>
+          <div class="input-unit"><input type="number" name="bef_alder" min="0"><span>år</span></div>
+        </div>
+      </div>
+      <div class="field-group">
+        <label>Entreprenören har sett fastighetsägarens täthetskontroll av befintlig tank <span class="req">*</span></label>
+        <div class="radio-group row">
+          <label><input type="radio" name="bef_tathet" value="Ja"> Ja</label>
+          <label><input type="radio" name="bef_tathet" value="Nej"> Nej</label>
+          <label><input type="radio" name="bef_tathet" value="Oklart"> Oklart</label>
+        </div>
+        <p class="hint">Kontrollen görs och skrivs under av fastighetsägaren. Du intygar bara om du har sett den. Du behöver inte bifoga bilder från insidan, men kommunen kan kräva att ägaren har skickat in checklista och bilder.</p>
+      </div>
+      <div class="field-group hidden" id="befBlockDatum">
+        <label>Datum på täthetskontrollen (om det finns)</label>
+        <input type="date" name="bef_tathet_datum">
+      </div>
+      <p class="hint hidden" id="befBlockExtra">Välj den nya extratankens fabrikat och modell här nedanför.</p>
+    </div>
+    <div class="grid-2" id="anlKatalog">
       <div class="field-group">
         <label>Fabrikat <span class="req">*</span></label>
         <select name="anl_fabrikat" id="anlFabrikat"></select>
@@ -554,7 +597,50 @@
         <label>Typ av anläggning <span class="req">*</span></label>
         <select name="anl2_typ" id="anl2Typ"></select>
       </div>
-      <div class="grid-2">
+      <div class="field-group" id="saNyWrap2">
+        <label>Slamavskiljare / tank är</label>
+        <select name="sa2_ny">
+          <option>Ny</option>
+          <option>Befintlig</option>
+          <option>Befintlig + ny extratank i serie</option>
+        </select>
+      </div>
+      <div class="anl-block hidden" id="befBlock2">
+        <div class="sub-header">Befintlig slamavskiljare</div>
+        <div class="grid-2">
+          <div class="field-group">
+            <label>Fabrikat, befintlig tank (om känt)</label>
+            <input type="text" name="bef2_fabrikat" placeholder="t.ex. Uponor, eller okänt">
+          </div>
+          <div class="field-group">
+            <label>Våtvolym, befintlig tank <span class="req">*</span></label>
+            <div class="input-unit"><input type="number" name="bef2_vatvolym" step="0.1"><span>m3</span></div>
+          </div>
+          <div class="field-group">
+            <label>Antal kammare, befintlig tank</label>
+            <input type="number" name="bef2_kammare" min="1" max="9">
+          </div>
+          <div class="field-group">
+            <label>Ålder, befintlig tank (ungefär)</label>
+            <div class="input-unit"><input type="number" name="bef2_alder" min="0"><span>år</span></div>
+          </div>
+        </div>
+        <div class="field-group">
+          <label>Entreprenören har sett fastighetsägarens täthetskontroll av befintlig tank <span class="req">*</span></label>
+          <div class="radio-group row">
+            <label><input type="radio" name="bef2_tathet" value="Ja"> Ja</label>
+            <label><input type="radio" name="bef2_tathet" value="Nej"> Nej</label>
+            <label><input type="radio" name="bef2_tathet" value="Oklart"> Oklart</label>
+          </div>
+          <p class="hint">Kontrollen görs och skrivs under av fastighetsägaren. Du intygar bara om du har sett den. Du behöver inte bifoga bilder från insidan, men kommunen kan kräva att ägaren har skickat in checklista och bilder.</p>
+        </div>
+        <div class="field-group hidden" id="befBlock2Datum">
+          <label>Datum på täthetskontrollen (om det finns)</label>
+          <input type="date" name="bef2_tathet_datum">
+        </div>
+        <p class="hint hidden" id="befBlock2Extra">Välj den nya extratankens fabrikat och modell här nedanför.</p>
+      </div>
+      <div class="grid-2" id="anlKatalog2">
         <div class="field-group">
           <label>Fabrikat <span class="req">*</span></label>
           <select name="anl2_fabrikat" id="anl2Fabrikat"></select>
@@ -846,31 +932,23 @@
     </div>
 
     <div class="grid-2">
-      <div class="field-group">
-        <label>Slamavskiljare / tank är</label>
-        <div class="radio-group row">
-          <label><input type="radio" name="sa_ny" value="Ny"> Ny</label>
-          <label><input type="radio" name="sa_ny" value="Befintlig"> Befintlig</label>
-          <label><input type="radio" name="sa_ny" value="Ej aktuellt"> Ej aktuellt</label>
-        </div>
-      </div>
-      <div class="field-group">
-        <label>Våtvolym</label>
+      <div class="field-group" id="saVolymWrap">
+        <label>Våtvolym, ny slamavskiljare/tank</label>
         <div class="input-unit"><input type="number" name="sa_vatvolym" step="0.1"><span>m3</span></div>
       </div>
     </div>
 
     <div class="grid-2">
-      <div class="field-group">
-        <label>T-rör på utloppet</label>
+      <div class="field-group" id="saTrorWrap">
+        <label>T-rör på utloppet, ny tank</label>
         <div class="radio-group row">
           <label><input type="radio" name="sa_tror" value="Ja"> Ja</label>
           <label><input type="radio" name="sa_tror" value="Nej"> Nej</label>
           <label><input type="radio" name="sa_tror" value="Ej aktuellt"> Ej aktuellt</label>
         </div>
       </div>
-      <div class="field-group">
-        <label>Täthetskontroll (vattenfylld och kontrollerad)</label>
+      <div class="field-group" id="saTathetWrap">
+        <label>Täthetskontroll, ny tank (vattenfylld och kontrollerad)</label>
         <div class="radio-group row">
           <label><input type="radio" name="sa_tathet" value="Ja"> Ja</label>
           <label><input type="radio" name="sa_tathet" value="Nej"> Nej</label>
