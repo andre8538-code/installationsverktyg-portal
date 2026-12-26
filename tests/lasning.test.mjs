@@ -247,6 +247,7 @@ test("ett låst intyg visar exakt det som låstes, även om uträkningen skulle 
   const r = await page.evaluate(async () => {
     await loadCertificates(); await openEditor(null);
     const el = _el(), ut = {}, skriv = (n, v) => { el[n].value = v; el[n].dispatchEvent(new Event("input", { bubbles: true })); };
+    el.anl_typ.value = "sla"; el.anl_typ.dispatchEvent(new Event("change")); el.anl_efter.value = "Markbädd"; el.anl_efter.dispatchEvent(new Event("change"));
     [...el.spridningssystem].find((x) => x.value === "Moduler på spridarplattor").click();
     skriv("infil_uk_niva", "1"); skriv("gv_hogsta_niva", "-50"); skriv("modul_hojd", "28");
     ut.saknas = /Spridarplattans höjd saknas/.test(findMissing().problems.join());
@@ -309,6 +310,33 @@ test("autosparning: det ifyllda finns kvar när sidan laddas om, tills det spara
   // Låst under tiden: ändringen kan inte användas och skriver inte över något
   await page.evaluate(async () => { await goToDashboard(); Object.assign(db.certificates[0], { status: "klar", locked_at: "2026-12-26T14:00:00Z" }); await fortsattAutosparad(autosparade()[0]); });
   assert.deepEqual(await page.evaluate(() => [arLast(), _el().fastighetsbeteckning.value, autosparade().length]), [true, "Testby 6:1", 0]);
+  assert.deepEqual(fel, []);
+  await ctx.close();
+});
+
+test("gamla klara intyg behåller sina frågor, och gamla utkast förs över till de nya", async () => {
+  const { page, fel, ctx } = await oppnaApp();
+  await medDatabas(page);
+  const r = await page.evaluate(async () => {
+    const data = { fastighetsbeteckning: "Testby 7:1", anl_typ: "sla", anl_efter: "Infiltration", rec_infiltration: true, rec_annat_text: "Upplyft", badd_infiltration: true, badd_langd: "8", badd_bredd: "2",
+      matt_badd: "8 × 2 m = 16 m²", moduler_antal: "7", dranering_hojd: "20", grundvatten_djup: "1.5", gvror_niva: "150", utslappspunkt: "dike" };
+    const bas = { org_id: "o", version: 1, locked_at: null, signature_data: null };
+    db.certificates.push({ ...bas, id: "a", client_id: "ca", status: "klar", form_data: data }, { ...bas, id: "b", client_id: "cb", status: "utkast", form_data: data });
+    const las = async (id) => {
+      await openEditor(id); await new Promise((k) => setTimeout(k, 50));
+      return Object.fromEntries(collectPdfBlocks(document.getElementById("certForm")).filter((b) => b.type === "row").map((b) => [b.label, b.value]));
+    };
+    return { klar: await las("a"), utkast: await las("b"), typ: _el().utslapp_till.value, djup: _el().grundvatten_djup.value };
+  });
+  assert.equal(r.klar["Typ av recipient"], "Infiltration, Upplyft");
+  assert.equal(r.klar["Bädd – typ"], "Infiltration");
+  assert.equal(r.klar["Grundvatten, uppmätt djup under markytan"], "1.5 m");
+  assert.equal(r.klar["Höjd dräneringslager"], "20 cm");
+  assert.equal(r.klar["Uppmätt grundvatten under markytan"], undefined);
+  assert.equal(r.utkast["Uppmätt grundvatten under markytan"], "150 cm");
+  assert.equal(r.utkast["Typ av recipient"], undefined);
+  assert.equal(r.utkast["Mått och yta av bädd"], "8 × 2 m = 16 m²");
+  assert.equal(r.typ, "Infiltrerar i marken"); assert.equal(r.djup, "1.5");
   assert.deepEqual(fel, []);
   await ctx.close();
 });

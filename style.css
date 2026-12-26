@@ -734,3 +734,5 @@ form.last .signature-area { pointer-events: none; }
 form.last input:disabled, form.last select:disabled, form.last textarea:disabled { opacity: 1; color: inherit; -webkit-text-fill-color: currentColor; }
 /* btn-ghost är ljus för det mörka verktygsfältet. I ljusa rutor behövs mörk text. */
 .las-knappar .btn-ghost, #krockList .btn-ghost { color: var(--navy, #1a3a6e); border-color: currentColor; background: #fff; }
+/* Kantlinjen markerar en bädd. Block som bara grupperar frågor ska inte ha den. */
+.anl-block .anl-block[data-visa], .anl-block[data-visa="utslapp"], .anl-block[data-visa="gvavst"] { border-left: 0; padding-left: 0; }

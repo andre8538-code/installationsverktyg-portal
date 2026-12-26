@@ -36,6 +36,7 @@ const PHOTO_CATEGORIES = [
     { key: "spridningslager_ovanpa", label: "Spridningslager ovanpå rören" },
     { key: "oversta_lagret_frost", label: "Översta lagret / frostbrytande material" },
     { key: "badd_matt_tumstock", label: "Bäddens totala mått med tumstock" },
+    { key: "utslappsbadd_foto", label: "Utsläppsbädd innan övertäckning" },
   ]},
   { group: "Styrskåp och elutrustning", items: [
     { key: "styrskap_placering", label: "Styrskåpets placering" },
@@ -914,6 +915,64 @@ function updateBaddYta() {
   else if (el.badd_langd.value || el.badd_bredd.value) el.matt_badd.value = "";
 }
 
+// ---------- Bäddar: visar bara frågorna som hör till vald efterföljande rening ----------
+// Intyg som markerades klara före ombyggnaden saknar form_version. De behåller alla sina gamla frågor.
+const gammaltFormular = () => _el().form_version.value !== "2";
+
+// Den bädd frågorna gäller: första delanläggningen som har en egen rening efter tanken
+function baddTyp() {
+  const el = _el();
+  return [1, ...(anl2Aktiv() ? [2] : [])].map(n => el[ANL_SLOT[n].efter].value).find(e => e && e !== EFTER_INGEN && e !== EFTER_GEMENSAM) || "";
+}
+
+function faltDolt(name) {
+  const x = _el()[name];
+  for (let p = x.closest ? x : x[0]; p && p.id !== "certForm"; p = p.parentElement) if (p.classList.contains("hidden")) return true;
+  return false;
+}
+
+function updateBaddar() {
+  const el = _el(), gammal = gammaltFormular(), typ = baddTyp();
+  const sys = el.spridningssystem.value, moduler = sys.startsWith("Moduler"), plattor = sys === "Moduler på spridarplattor";
+  const ingen = [el.anl_efter.value].includes(EFTER_INGEN) && !typ; // bara sluten tank
+  const badd1 = gammal || (!!typ && typ !== "Utsläppsbädd" && typ !== "Utsläpp direkt till dike");
+  const ubfraga = !gammal && badd1 && typ !== "Infiltration";
+  const ub = !gammal && (typ === "Utsläppsbädd" || (ubfraga && el.ub_finns.value === "Ja"));
+  const visa = {
+    gammal, ny: !gammal, ejvald: !gammal && !typ && !ingen, badd1, ubfraga, ub, ubblock: ubfraga || ub,
+    markbadd: typ === "Markbädd", dranering: gammal || typ !== "Infiltration",
+    moduler, plattor, ejplattor: !plattor, modulantal: gammal || moduler || typ === "Biomoduler / kompaktfilter",
+    utslapp: gammal || (!!typ && typ !== "Infiltration"),
+    gvavst: badd1 || typ === "Utsläppsbädd", gvror: gammal || el.gvror.value === "Ja",
+  };
+  document.querySelectorAll("#certForm [data-visa]").forEach(e => e.classList.toggle("hidden", !e.dataset.visa.split(" ").every(v => visa[v])));
+  document.getElementById("badd1Rubrik").textContent = gammal ? "Recipient" : (typ === "Annat" ? "Bädd" : typ);
+  const forst = !gammal && typ === "Infiltration";
+  document.getElementById("markbaddLagerLabel").textContent = forst ? "Höjd förstärkningslager (om det finns)" : "Höjd markbäddslager";
+  document.getElementById("markbaddFraktionLabel").textContent = forst ? "Fraktion, förstärkningslager" : "Fraktion, markbäddslager";
+  document.getElementById("spridningHojdLabel").textContent = !gammal && typ === "Utsläppsbädd"
+    ? "Utsläppsbäddens botten över högsta grundvattenyta" : "Infiltrationsnivå över högsta grundvattenyta";
+}
+
+function updateUbYta() {
+  const el = _el(), l = _num(el.ub_langd.value), b = _num(el.ub_bredd.value);
+  el.ub_matt.value = l > 0 && b > 0 ? `${_fmt(l, 2)} × ${_fmt(b, 2)} m = ${_fmt(l * b)} m²` : "";
+}
+
+// Utkast från före ombyggnaden: för över svaren till de nya frågorna. Inget gammalt svar raderas.
+function uppgraderaUtkast(el) {
+  if (!gammaltFormular() || arLast() || (currentCertificate && currentCertificate.status === "klar")) return;
+  el.form_version.value = "2";
+  const satt = (n, v) => { const r = [...el[n]].find(x => x.value === v); if (r && !el[n].value) r.checked = true; };
+  const djup = _num(el.grundvatten_djup.value);
+  if (djup !== null && !el.gv_djup_cm.value) el.gv_djup_cm.value = _fmt(djup * 100, 0);
+  if (el.badd_gummi.checked !== el.badd_utan_gummi.checked) satt("markbadd_tatning", el.badd_gummi.checked ? "Tät (gummiduk)" : "Otät");
+  const rec = [["rec_infiltration", "Infiltrerar i marken"], ["rec_oppet_dike", "Dike"], ["rec_tackt_dike", "Trumma eller täckt dike"], ["rec_sjo", "Sjö"], ["rec_back", "Bäck eller å"], ["rec_annat_cb", "Annat"]].filter(([n]) => el[n].checked);
+  if (rec.length === 1) satt("utslapp_till", rec[0][1]);
+  const annat = el.rec_annat_text.value.trim();
+  if (annat && !el.utslappspunkt.value.includes(annat)) el.utslappspunkt.value = [el.utslappspunkt.value.trim(), annat].filter(Boolean).join(", ");
+}
+
 // Äldre intyg har "5,5x2" i fritext – dela upp i längd och bredd
 function migrateBaddMatt(el) {
   if (el.badd_langd.value || el.badd_bredd.value || !el.matt_badd.value) return;
@@ -926,10 +985,8 @@ function updateGvBerakning() {
   const sys = (document.querySelector('input[name="spridningssystem"]:checked') || {}).value || "";
   const moduler = sys.startsWith("Moduler");
   const plattor = sys === "Moduler på spridarplattor";
-  document.getElementById("modulHojder").classList.toggle("hidden", !moduler);
-  el.platta_hojd.closest(".field-group").classList.toggle("hidden", !plattor);
+  updateBaddar();
   // Spridarplattor ersätter spridningslagret. Moduler direkt på sand/grus: frivilligt. Rör: krävs.
-  document.getElementById("spridningslagerWrap").classList.toggle("hidden", plattor);
   const req = document.getElementById("spridningslagerReq");
   req.classList.toggle("req", !moduler);
   req.classList.toggle("hidden", moduler);
@@ -940,17 +997,21 @@ function updateGvBerakning() {
     : "Underkant spridningslager (+ över, − under mark)";
 
   const out = document.getElementById("gvBerakning");
-  const uk = _num(el.infil_uk_niva.value), gv = _num(el.gv_hogsta_niva.value);
+  const gv = _num(el.gv_hogsta_niva.value);
+  // Bara utsläppsbädd (t.ex. efter minireningsverk): räkna från dess botten
+  const baraUb = !gammaltFormular() && baddTyp() === "Utsläppsbädd";
+  const uk = _num(baraUb ? el.ub_uk_niva.value : el.infil_uk_niva.value);
   const modul = _num(el.modul_hojd.value) ?? 0, platta = plattor ? (_num(el.platta_hojd.value) ?? 0) : 0;
   out.className = "hint no-print";
   el.spridning_hojd.readOnly = false;
-  if (!sys || uk === null || gv === null) {
-    out.textContent = "Välj spridningssystem och fyll i nivåerna, så räknas avståndet till grundvattnet ut.";
+  if (baraUb ? uk === null || gv === null : !sys || uk === null || gv === null) {
+    out.textContent = baraUb ? "Fyll i utsläppsbäddens botten och högsta grundvattennivå, så räknas avståndet ut."
+      : "Välj spridningssystem och fyll i nivåerna, så räknas avståndet till grundvattnet ut.";
     return;
   }
-  if (plattor && _num(el.platta_hojd.value) === null) { out.textContent = "Fyll i spridarplattans höjd."; return; }
-  if (moduler && _num(el.modul_hojd.value) === null) { out.textContent = "Fyll i modulens höjd."; return; }
-  const infil = uk + (moduler ? platta + modul : 0);   // infiltrationsnivå, cm i förhållande till mark
+  if (!baraUb && plattor && _num(el.platta_hojd.value) === null) { out.textContent = "Fyll i spridarplattans höjd."; return; }
+  if (!baraUb && moduler && _num(el.modul_hojd.value) === null) { out.textContent = "Fyll i modulens höjd."; return; }
+  const infil = uk + (moduler && !baraUb ? platta + modul : 0);   // infiltrationsnivå, cm i förhållande till mark
   const avst = Math.round(infil - gv);
   // Ett låst intyg visar det som låstes. Annars gäller alltid uträkningen, så att siffran inte kan skilja sig från nivåerna.
   if (!arLast()) el.spridning_hojd.value = avst;
@@ -958,7 +1019,7 @@ function updateGvBerakning() {
   const delar = moduler
     ? `${_fmt(uk, 0)}${plattor ? ` + ${_fmt(platta, 0)} (platta)` : ""} + ${_fmt(modul, 0)} (modul) = ${_fmt(infil, 0)} cm`
     : `${_fmt(infil, 0)} cm (underkant spridningslager)`;
-  const bas = `Infiltrationsnivå ${delar}. Avstånd till högsta grundvattennivå: ${_fmt(avst / 100, 2)} m.`;
+  const bas = `${baraUb ? `Utsläppsbäddens botten ${_fmt(uk, 0)} cm` : `Infiltrationsnivå ${delar}`}. Avstånd till högsta grundvattennivå: ${_fmt(avst / 100, 2)} m.`;
   // Ställer beslutet inget krav på avstånd (t.ex. utsläppsbädd efter minireningsverk) bedöms det inte
   const villkor = getVillkor();
   if (villkor.length && !villkor.some(v => v.typ === "gv_avstand")) {
@@ -973,9 +1034,9 @@ function updateGvBerakning() {
 // ---------- Rimlighetskontroll av enheter ----------
 // cm-fält där ett litet värde nästan alltid är meter, och m-fält där ett stort värde nästan alltid är cm
 const ENHET_CM = ["t1_inlopp_markytan", "t2_inlopp_markytan", "t3_inlopp_markytan", "gvror_niva", "spridning_hojd",
-  "spridningslager_hojd", "markbadd_hojd", "dranering_hojd"];
-const ENHET_CM_SIGNERAD = ["gv_hogsta_niva", "infil_uk_niva", "spridning_mark"];
-const ENHET_M = { grundvatten_djup: 10, gvror_avstand: 30, badd_langd: 50, badd_bredd: 50, spridning_langd: 50 };
+  "spridningslager_hojd", "markbadd_hojd", "dranering_hojd", "gv_djup_cm", "ub_hojd"];
+const ENHET_CM_SIGNERAD = ["gv_hogsta_niva", "infil_uk_niva", "spridning_mark", "ub_uk_niva"];
+const ENHET_M = { grundvatten_djup: 10, gvror_avstand: 30, badd_langd: 50, badd_bredd: 50, spridning_langd: 50, ub_langd: 50, ub_bredd: 50 };
 
 function kollaEnhet(input) {
   const n = input.name, v = _num(input.value);
@@ -1004,7 +1065,15 @@ function wireBaddOchGv() {
   });
   ["baddLangd", "baddBredd"].forEach(id => document.getElementById(id).addEventListener("input", updateBaddYta));
   ["infilUk", "gvHogsta", "plattaHojd", "modulHojd"].forEach(id => document.getElementById(id).addEventListener("input", updateGvBerakning));
-  document.querySelectorAll('input[name="spridningssystem"]').forEach(r => r.addEventListener("change", updateGvBerakning));
+  form.elements.ub_uk_niva.addEventListener("input", updateGvBerakning);
+  document.querySelectorAll('input[name="spridningssystem"], input[name="ub_finns"], input[name="gvror"]').forEach(r => r.addEventListener("change", updateGvBerakning));
+  ["ub_langd", "ub_bredd"].forEach(n => form.elements[n].addEventListener("input", updateUbYta));
+  // Förankringsbedömningen läser det uppmätta djupet i meter
+  form.elements.gv_djup_cm.addEventListener("input", () => {
+    const v = _num(form.elements.gv_djup_cm.value), m = form.elements.grundvatten_djup;
+    m.value = v === null ? "" : String(Math.round(v) / 100);
+    m.dispatchEvent(new Event("input", { bubbles: true }));
+  });
 }
 
 // ---------- Typ av mark: lista + "Annat" med egen text ----------
@@ -1114,6 +1183,7 @@ async function openEditor(id, clientId, auto) {
       migrateOldFields(form, auto.form_data);
       updateGpsStatus();
     } else restoreAnlaggning(form, {});
+    if (!auto) { form.elements.form_version.value = "2"; updateGvBerakning(); }
     if (!auto) await prefillInstallator(form).catch(e => console.warn("Kunde inte förifylla installatör", e));
   }
 
@@ -1462,7 +1532,7 @@ function wireAnlaggning() {
     el[S.typ].addEventListener("change", () => refreshAnlSelects(undefined, n));
     el[S.fab].addEventListener("change", () => { el[S.mod].value = ""; refreshAnlSelects(undefined, n); });
     el[S.mod].addEventListener("change", () => onAnlModellChanged(n));
-    el[S.efter].addEventListener("change", () => renderKontroll(n));
+    el[S.efter].addEventListener("change", () => { renderKontroll(n); updateGvBerakning(); });
     el[S.annat].addEventListener("input", () => onAnlModellChanged(n));
     el[S.vatten].addEventListener("change", () => renderKontroll(n));
     el[S.ny].addEventListener("change", () => {
@@ -1556,6 +1626,7 @@ function setKontrollState(id, val, n = 1) {
 }
 
 function renderKontroll(n = 1) {
+  updateBaddar();
   if (typeof n !== "number") n = 1;
   const S = ANL_SLOT[n], el = _el();
   const box = document.getElementById(S.list);
@@ -1841,6 +1912,8 @@ function migrateOldFields(form, data) {
   updateGvBerakning();
   setTypMark(form, (data || {}).typ_mark);
   restoreAnlaggning(form, data || {});
+  uppgraderaUtkast(el);
+  updateGvBerakning();
   if (!el.kommun_epost.value) {
     el.kommun_epost.value = KOMMUN_EPOST[(el.kommun.value || "").trim().toLowerCase()] || "";
   }
@@ -1905,13 +1978,13 @@ function _json(v) { try { return JSON.parse(v || "{}") || {}; } catch { return {
 
 // Bäddytor som villkoren kräver, t.ex. "en modulmarkbädd på minst 24 m²". Högstmått och "per m²" räknas inte.
 function kravdaBaddytor(villkor) {
-  const ytor = [];
+  const ytor = []; // största först, och samma yta nämnd två gånger räknas som en bädd
   villkor.forEach(v => {
     for (const m of v.text.matchAll(/(?:bädd|infiltration)([^.;•]{0,70}?)(\d+(?:[.,]\d+)?)\s*(?:m[²2]|kvm|kvadratmeter)(?!\s*(?:per|\/)|\d)/gi)) {
       if (!/högst|max|liter|avstånd/i.test(m[1])) ytor.push({ yta: parseFloat(m[2].replace(",", ".")), v });
     }
   });
-  return ytor;
+  return ytor.sort((a, b) => b.yta - a.yta).filter((y, i, alla) => !i || alla[i - 1].yta !== y.yta);
 }
 
 function findKrockar() {
@@ -1940,22 +2013,46 @@ function findKrockar() {
   if (vatten.length && fakta.wc === true && !harWc) add("wc", "Beslutet gäller även toalettvatten, men intyget anger bara BDT");
   if (vatten.length && fakta.wc === false && harWc) add("wc", "Beslutet gäller bara BDT-vatten, men intyget anger WC");
 
-  const l = _num(el.badd_langd.value), b = _num(el.badd_bredd.value);
-  if (fakta.yta && l > 0 && b > 0 && l * b < fakta.yta * 0.9)
-    add("yta", `Bädden är ${_fmt(l * b)} m², men beslutet anger ${_fmt(fakta.yta)} m²`);
-  // Annars: jämför med ytorna i villkoren. Finns flera bäddar gäller den största, och entreprenören får förklara om måttet avser en annan.
-  const krav = fakta.yta ? [] : kravdaBaddytor(getVillkor().filter(x => x.grupp === "anlaggande"));
-  if (krav.length && l > 0 && b > 0) {
-    const storst = krav.reduce((x, y) => (y.yta > x.yta ? y : x));
-    if (l * b < storst.yta - 0.05)
-      add("yta", `Bädden är ${_fmt(l * b)} m², men villkor ${storst.v.nr} kräver ${krav.map(k => _fmt(k.yta)).join(" och ")} m²${storst.v.ok ? " och är markerat som uppfyllt" : ""}`,
-        [["badd_langd", "Bäddens mått"]]);
+  const ny = !gammaltFormular(), typ = baddTyp(), harUb = !faltDolt("ub_langd");
+  const matt = (n, m) => { const x = _num(el[n].value), y = _num(el[m].value); return !faltDolt(n) && x > 0 && y > 0 ? x * y : null; };
+  const yta1 = matt("badd_langd", "badd_bredd"), yta2 = matt("ub_langd", "ub_bredd");
+  const anlVillkor = getVillkor().filter(x => x.grupp === "anlaggande");
+  const krav = kravdaBaddytor(anlVillkor), ok = x => (x.v.ok ? " och är markerat som uppfyllt" : "");
+  const huvud = faltDolt("badd_langd") ? yta2 : yta1; // bara utsläppsbädd: den är huvudbädden
+  const falt = faltDolt("badd_langd") ? [["ub_langd", "Utsläppsbäddens mått"]] : [["badd_langd", "Bäddens mått"]];
+  if (huvud !== null && fakta.yta) {
+    if (huvud < fakta.yta * 0.9) add("yta", `Bädden är ${_fmt(huvud)} m², men beslutet anger ${_fmt(fakta.yta)} m²`, falt);
+  } else if (huvud !== null && krav.length && huvud < krav[0].yta - 0.05) {
+    const alla = ny ? _fmt(krav[0].yta) : krav.map(k => _fmt(k.yta)).join(" och ");
+    add("yta", `Bädden är ${_fmt(huvud)} m², men villkor ${krav[0].v.nr} kräver ${alla} m²${ok(krav[0])}`, falt);
+  }
+  if (ny) {
+    if (yta1 !== null && yta2 !== null && krav.length > 1 && yta2 < krav[1].yta - 0.05)
+      add("yta2", `Utsläppsbädden är ${_fmt(yta2)} m², men villkor ${krav[1].v.nr} kräver ${_fmt(krav[1].yta)} m²${ok(krav[1])}`, [["ub_langd", "Utsläppsbäddens mått"]]);
+
+    // Vilken sorts bädd beslutet beskriver
+    const utf = anlVillkor.filter(x => x.typ === "utformning"), namner = re => utf.find(x => re.test(x.text));
+    const mb = namner(/markbädd/i), inf = namner(/infiltration(?!srör)/i), ubv = namner(/utsläppsbädd/i);
+    if (typ === "Infiltration" && mb && !inf) add("baddtyp", `Infiltration är vald, men villkor ${mb.nr} säger markbädd`, [["anl_efter", "Efterföljande rening"]]);
+    if (typ === "Markbädd" && inf && !mb) add("baddtyp", `Markbädd är vald, men villkor ${inf.nr} säger infiltration`, [["anl_efter", "Efterföljande rening"]]);
+    if (typ && !harUb && el.ub_finns.value !== "Ja" && (typ === "Infiltration" || el.ub_finns.value === "Nej") && (ubv || (typ !== "Infiltration" && krav.length > 1)))
+      add("ub", ubv ? `Ingen utsläppsbädd är angiven, men villkor ${ubv.nr} nämner en` : `Ingen utsläppsbädd är angiven, men beslutet kräver två bäddar (${krav.map(k => _fmt(k.yta)).join(" och ")} m²)`,
+        faltDolt("ub_finns") ? [["anl_efter", "Efterföljande rening"]] : [["ub_finns", "Utsläppsbädd"]]);
+
+    // Ledningen ska ligga i spridningslagret, eller ovanpå modulerna
+    const led = _num(el.spridning_mark.value), uk = _num(el.infil_uk_niva.value), sys = el.spridningssystem.value;
+    if (!faltDolt("spridning_mark") && led !== null && uk !== null && sys) {
+      const mod = sys.startsWith("Moduler"), h = mod ? null : _num(el.spridningslager_hojd.value);
+      const min = uk + (mod ? (_num(el.modul_hojd.value) ?? 0) + (sys === "Moduler på spridarplattor" ? _num(el.platta_hojd.value) ?? 0 : 0) : 0);
+      const text = led < min ? `under ${mod ? "modulernas överkant" : "spridningslagrets underkant"} (${_fmt(min, 0)} cm)` : h !== null && led > min + h ? `ovanför spridningslagret (${_fmt(min, 0)} till ${_fmt(min + h, 0)} cm)` : "";
+      if (text) add("ledning", `Spridningsledningarna ligger på ${_fmt(led, 0)} cm, vilket är ${text}`, [["spridning_mark", "Spridningsledningar"], ["infil_uk_niva", "Underkant"]]);
+    }
   }
 
   if (el.utf_avviker.checked && el.utf_enligt_beslut.checked && el.utf_enligt_tillverkare.checked && el.utf_placering.checked)
     add("avviker", "Anläggningen är markerad som helt enligt beslut, tillverkare och situationsplan, men också som att den avviker", [["utf_avviker", "Utförande"]]);
 
-  const avst = _num(el.spridning_hojd.value), gv = uppfyllt("gv_avstand");
+  const avst = faltDolt("spridning_hojd") ? null : _num(el.spridning_hojd.value), gv = uppfyllt("gv_avstand");
   if (avst !== null && avst < 100 && gv && /minst (?:1|en) meter/i.test(gv.text))
     add("gv", `Avståndet till högsta grundvattennivå är ${_fmt(avst, 0)} cm${nr(gv)}`);
 
@@ -2075,7 +2172,7 @@ function findMissing() {
   }
   const sprid = el.spridningssystem.value;
   [["platta_hojd", "Spridarplattans höjd", sprid === "Moduler på spridarplattor"], ["modul_hojd", "Modulens höjd", sprid.startsWith("Moduler")]].forEach(([n, namn, krav]) => {
-    if (krav && _num(el[n].value) === null) {
+    if (krav && !faltDolt(n) && _num(el[n].value) === null) {
       problems.push(`${namn} saknas`);
       missingGroups.push(el[n].closest(".field-group"));
     }
@@ -2537,7 +2634,8 @@ function visaLas() {
   lasUppFormular(form);
   form.classList.toggle("last", last);
   if (last) {
-    populateFormData(form, c.form_data || {}); // omräkningar och ifyllda standardvärden vid öppning får inte synas i ett låst intyg
+    populateFormData(form, c.form_data || {});
+    updateBaddar(); // omräkningar och ifyllda standardvärden vid öppning får inte synas i ett låst intyg
     form.querySelectorAll("input, select, textarea").forEach(el => { if (!el.disabled) { el.disabled = true; el.dataset.las = "1"; } });
   }
   const info = document.getElementById("lasInfo");
