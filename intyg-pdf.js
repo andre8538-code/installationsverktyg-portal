@@ -167,7 +167,7 @@ async function buildIntygPdf(onProgress) {
     doc.splitTextToSize(ref, W - 2 * M).forEach(line => { doc.text(line, M, y); y += 5.5; });
   }
   doc.setFont("helvetica", "normal"); doc.setFontSize(8.5); doc.setTextColor(...GREY);
-  doc.text(`Skapat ${new Date().toLocaleString("sv-SE").slice(0, 16)}`, M, y); y += 6;
+  doc.text(pdfStampel(), M, y); y += 6;
 
   // need = så mycket som måste få plats under rubriken, så att den aldrig står ensam längst ner
   const section = (t, need = 14) => {
@@ -317,10 +317,17 @@ async function buildIntygPdf(onProgress) {
   for (let i = 1; i <= n; i++) {
     doc.setPage(i);
     doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); doc.setTextColor(...GREY);
-    doc.text(ref ? `Utförandeintyg – ${ref}` : "Utförandeintyg", M, H - 8);
+    doc.text((ref ? `Utförandeintyg – ${ref}` : "Utförandeintyg") + (arLast() ? ` · ${kontrollkod(currentCertificate.content_hash)}` : ""), M, H - 8);
     doc.text(`Sida ${i} av ${n}`, W - M, H - 8, { align: "right" });
   }
   return doc.output("blob");
+}
+
+// Låst intyg: serverns tid och kontrollkod. Annars enhetens klocka, och då ska det synas att intyget inte är låst.
+function pdfStampel() {
+  const c = currentCertificate;
+  if (arLast()) return `Låst ${lasTid(c.locked_at)} · Version ${c.version} · Kontrollkod ${kontrollkod(c.content_hash)}`;
+  return `Skapat ${new Date().toLocaleString("sv-SE").slice(0, 16)}${lasningFinns ? " · Ej låst" : ""}`;
 }
 
 function pdfFileName() {

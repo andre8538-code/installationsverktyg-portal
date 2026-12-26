@@ -724,3 +724,11 @@ input.computed { background: #f3f5f8; color: #1a2a44; }
 .kontroll-note.varning { color: #9a6a00; font-weight: 600; }
 .kontroll-note.fel { color: var(--danger); font-weight: 600; }
 .kontroll-na input:disabled + * , .kontroll-na input:disabled { opacity: 0.4; }
+
+/* Låst intyg */
+.status-pill.last { border-color: var(--green); background: var(--green); color: #fff; }
+.las-info { margin-bottom: 1.5rem; }
+.las-knappar { display: flex; gap: 0.6rem; margin-top: 0.8rem; flex-wrap: wrap; }
+form.last .add-row, form.last .thumb-del, form.last .sig-reset, form.last .sig-hint, form.last .btn-ghost, form.last #beslutFile { display: none; }
+form.last .signature-area { pointer-events: none; }
+form.last input:disabled, form.last select:disabled, form.last textarea:disabled { opacity: 1; color: inherit; -webkit-text-fill-color: currentColor; }

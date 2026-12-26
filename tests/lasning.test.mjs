@@ -1,0 +1,182 @@
+// Webbläsartest av låsningen: låsa, rätta, ta bort och låsa utan täckning.
+// Supabase ersätts av en låtsasversion, så inget skickas till den riktiga databasen.
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import http from "node:http";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { chromium } from "playwright";
+
+const ROT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const PDFJS = path.join(ROT, "node_modules/pdfjs-dist/build");
+const TYPER = { ".html": "text/html", ".js": "application/javascript", ".mjs": "application/javascript", ".css": "text/css", ".json": "application/json", ".pdf": "application/pdf" };
+let server, url, browser;
+
+before(async () => {
+  server = http.createServer((req, res) => {
+    const fil = path.join(ROT, decodeURIComponent(req.url.split("?")[0]));
+    if (!fil.startsWith(ROT) || !fs.existsSync(fil) || fs.statSync(fil).isDirectory()) { res.writeHead(404); return res.end(); }
+    res.writeHead(200, { "content-type": TYPER[path.extname(fil)] || "application/octet-stream" });
+    fs.createReadStream(fil).pipe(res);
+  });
+  await new Promise((r) => server.listen(0, r));
+  url = `http://localhost:${server.address().port}/index.html`;
+  browser = await chromium.launch();
+});
+after(async () => { await browser?.close(); server?.close(); });
+
+async function oppnaApp() {
+  const ctx = await browser.newContext({ viewport: { width: 420, height: 900 }, serviceWorkers: "block" });
+  await ctx.route("**/@supabase/supabase-js@2", (r) => r.fulfill({ path: path.join(ROT, "tests/stub-supabase.js"), contentType: "application/javascript" }));
+  await ctx.route((u) => u.href.includes("pdfjs-dist@"), (r) => r.fulfill({ path: path.join(PDFJS, r.request().url().split("/").pop()), contentType: "application/javascript" }));
+  const page = await ctx.newPage();
+  const fel = [];
+  page.on("pageerror", (e) => fel.push(String(e)));
+  page.on("dialog", (d) => d.accept());
+  await page.goto(url);
+  await page.waitForTimeout(500);
+  return { page, fel, ctx };
+}
+
+
+// Liten databas i minnet som beter sig som SQL/010_lasning.sql (själva spärrarna prövas i tests/db)
+async function medDatabas(page, { migrerad = true, roll = "owner" } = {}) {
+  await page.evaluate(({ migrerad, roll }) => {
+    const db = window.db = { certificates: [], certificate_photos: [] };
+    const ny = () => crypto.randomUUID(), lasfel = { code: "IL001", message: "Intyget är låst" };
+    const q = (tab) => {
+      const f = []; let op = "select", v = null, en = false, kol = "*";
+      const o = {
+        select(k) { if (op === "select" && k) kol = k; return o; }, order: () => o, not: () => o,
+        eq(k, x) { f.push((r) => r[k] === x); return o; },
+        single() { en = true; return o; }, maybeSingle() { en = true; return o; },
+        upsert(x) { op = "upsert"; v = x; return o; }, update(x) { op = "update"; v = x; return o; }, delete() { op = "delete"; return o; },
+        then(ok) {
+          if (op === "select" && !migrerad && /locked_at/.test(kol)) return ok({ data: null, error: { code: "42703", message: "column does not exist" } });
+          const t = db[tab]; if (!t) return ok({ data: en ? null : [], error: null });
+          let r = t.filter((x) => f.every((g) => g(x)));
+          if (op === "upsert") r = t.filter((x) => x.client_id === v.client_id);
+          if (op !== "select" && r.some((x) => x.locked_at)) return ok({ data: null, error: lasfel });
+          if (op === "upsert" && !r.length) { r = [{ id: ny(), version: 1, locked_at: null, ...v }]; t.push(r[0]); }
+          else if (op === "upsert" || op === "update") r.forEach((x) => Object.assign(x, v));
+          else if (op === "delete") db[tab] = t.filter((x) => !r.includes(x));
+          const ut = structuredClone(r);
+          ok({ data: en ? ut[0] ?? null : ut, error: null });
+        },
+      };
+      return o;
+    };
+    sb.from = q;
+    sb.storage.from = () => ({ upload: async () => ({ error: null }), remove: async () => ({}), createSignedUrls: async () => ({ data: [] }) });
+    sb.rpc = async (namn, { p_id }) => {
+      const c = db.certificates.find((x) => x.id === p_id);
+      if (namn === "lock_certificate") { Object.assign(c, { locked_at: "2026-12-26T14:02:03Z", locked_by_name: "Test Testsson", content_hash: "abcd1234ef567890ffff" }); return { data: structuredClone(c), error: null }; }
+      if (namn === "create_revision") {
+        const r = { ...structuredClone(c), id: ny(), client_id: ny(), version: c.version + 1, replaces_id: c.id, locked_at: null, content_hash: null, signature_data: null, status: "utkast" };
+        db.certificates.push(r); return { data: r.id, error: null };
+      }
+      if (namn === "verify_certificate") return { data: true, error: null };
+      if (namn === "delete_locked_certificate") { db.certificates = db.certificates.filter((x) => x.id !== p_id); return { data: [], error: null }; }
+    };
+    currentUser = { id: "p", email: "test@example.se" };
+    currentProfile = { id: "p", org_id: "o", role: roll };
+    window.skrivUnder = () => { const c = document.createElement("canvas"); c.width = 300; c.height = 90; const x = c.getContext("2d"); x.moveTo(10, 60); x.bezierCurveTo(60, 0, 120, 100, 280, 30); x.stroke(); currentCertificate.signature_data = c.toDataURL(); };
+    document.querySelectorAll("#view-auth").forEach((x) => x.classList.add("hidden"));
+  }, { migrerad, roll });
+}
+const lage = (page) => page.evaluate(() => ({
+  intyg: db.certificates.map((c) => [c.version, c.status, !!c.locked_at, c.form_data.fastighetsbeteckning]),
+  last: arLast(), text: document.getElementById("lasText").textContent,
+  oppna: [...document.querySelectorAll("#certForm input:not([type=hidden]), #certForm select, #certForm textarea")].filter((e) => !e.disabled).length,
+}));
+
+test("klart intyg låses, rättas som ny version och kan bara tas bort av ägaren", async () => {
+  const { page, fel, ctx } = await oppnaApp();
+  await medDatabas(page);
+  await page.evaluate(async () => {
+    await loadCertificates();
+    await openEditor(null);
+    _el().fastighetsbeteckning.value = "Testby 1:1";
+    await saveCertificate(true); // utan underskrift
+    window.utanUnderskrift = db.certificates.length;
+    skrivUnder();
+    await saveCertificate(true);
+  });
+  assert.equal(await page.evaluate(() => utanUnderskrift), 0);
+  let l = await lage(page);
+  assert.deepEqual(l.intyg, [[1, "klar", true, "Testby 1:1"]]);
+  assert.equal(l.oppna, 0, "alla fält ska vara spärrade");
+  assert.match(l.text, /Låst 2026-12-26 15:02:03 av Test Testsson\. Version 1\. Kontrollkod ABCD-1234-EF56-7890/);
+  assert.match(await page.evaluate(() => pdfStampel()), /^Låst .*Kontrollkod ABCD-1234-EF56-7890$/);
+  assert.ok(await page.locator("#btnMarkDone").isHidden());
+  assert.ok(await page.locator(".add-btn").first().isHidden());
+  if (process.env.BILD) { await page.waitForTimeout(300); await page.screenshot({ path: process.env.BILD + "/last.png" }); }
+  await page.evaluate(async () => { _el().fastighetsbeteckning.value = "Fusk"; await saveCertificate(false); });
+  assert.equal((await lage(page)).intyg[0][3], "Testby 1:1");
+
+  await page.evaluate(() => onSkapaRattelse());
+  l = await lage(page);
+  assert.ok(!l.last && l.oppna > 50, "rättelsen ska gå att ändra");
+  assert.match(l.text, /Rättelse, version 2/);
+  assert.match(await page.evaluate(() => pdfStampel()), /Ej låst$/);
+  if (process.env.BILD) await page.screenshot({ path: process.env.BILD + "/rattelse.png" });
+  await page.evaluate(async () => { _el().fastighetsbeteckning.value = "Testby 1:2"; await saveCertificate(false); });
+  assert.deepEqual((await lage(page)).intyg, [[1, "klar", true, "Testby 1:1"], [2, "utkast", false, "Testby 1:2"]]);
+  if (process.env.BILD) { await page.waitForTimeout(200); await page.screenshot({ path: process.env.BILD + "/lista.png" }); }
+
+  await page.evaluate(async () => { currentProfile.role = "member"; await openEditor(db.certificates[0].id); });
+  assert.ok(await page.locator("#btnDeleteCertificate").isHidden());
+  await page.evaluate(async () => { currentProfile.role = "owner"; await openEditor(db.certificates[0].id); await onDeleteCertificate(); });
+  assert.equal((await lage(page)).intyg.length, 1);
+  assert.deepEqual(fel, []);
+  await ctx.close();
+});
+
+test("utan täckning: låses först när foton är uppladdade", async () => {
+  const { page, fel, ctx } = await oppnaApp();
+  await medDatabas(page);
+  await page.evaluate(async () => { await loadCertificates(); await openEditor(null); skrivUnder(); _el().fastighetsbeteckning.value = "Testby 2:1"; });
+  await ctx.setOffline(true);
+  await page.evaluate(async () => {
+    await idbPut("pending_photos", { client_id: "f1", certificate_client_id: currentCertificate.client_id, org_id: "o", category_key: "k", blob: new Blob(["x"]) });
+    await saveCertificate(true);
+    window.riktigLagring = sb.storage.from;
+    sb.storage.from = () => ({ upload: async () => ({ error: new Error("nätet föll") }) });
+  });
+  await ctx.setOffline(false);
+  await page.evaluate(() => syncPending());
+  await page.waitForTimeout(300);
+  assert.deepEqual((await lage(page)).intyg, [[1, "klar", false, "Testby 2:1"]], "får inte låsas utan fotot");
+  await page.evaluate(async () => { sb.storage.from = riktigLagring; await syncPending(); });
+  assert.deepEqual((await lage(page)).intyg, [[1, "klar", true, "Testby 2:1"]]);
+  assert.equal(await page.evaluate(() => db.certificate_photos.length), 1);
+  assert.deepEqual(fel, []);
+  await ctx.close();
+});
+
+test("ändringar på en annan enhet försvinner inte om intyget hunnit låsas", async () => {
+  const { page, fel, ctx } = await oppnaApp();
+  await medDatabas(page);
+  await page.evaluate(async () => {
+    await loadCertificates(); await openEditor(null); _el().fastighetsbeteckning.value = "Testby 3:1"; await saveCertificate(false);
+    await openEditor(db.certificates[0].id);
+    Object.assign(db.certificates[0], { status: "klar", locked_at: "2026-12-26T14:00:00Z" }); // låst någon annanstans
+    _el().fastighetsbeteckning.value = "Testby 3:2";
+    await saveCertificate(false);
+  });
+  assert.deepEqual((await lage(page)).intyg, [[1, "klar", true, "Testby 3:1"], [2, "utkast", false, "Testby 3:2"]]);
+  assert.equal(await page.evaluate(async () => (await idbGetAll("pending_certificates")).length), 0);
+  assert.deepEqual(fel, []);
+  await ctx.close();
+});
+
+test("utan migration 010 fungerar appen som förut", async () => {
+  const { page, fel, ctx } = await oppnaApp();
+  await medDatabas(page, { migrerad: false });
+  await page.evaluate(async () => { await loadCertificates(); await openEditor(null); _el().fastighetsbeteckning.value = "Testby 4:1"; await saveCertificate(true); });
+  assert.deepEqual((await lage(page)).intyg, [[1, "klar", false, "Testby 4:1"]]);
+  assert.doesNotMatch(await page.evaluate(() => pdfStampel()), /låst/i);
+  assert.deepEqual(fel, []);
+  await ctx.close();
+});

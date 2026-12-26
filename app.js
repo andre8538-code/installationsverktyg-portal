@@ -231,6 +231,8 @@ function wireStaticButtons() {
     }
   };
   document.getElementById("btnDeleteCertificate").onclick = onDeleteCertificate;
+  document.getElementById("btnRattelse").onclick = onSkapaRattelse;
+  document.getElementById("btnKontrollera").onclick = onKontrolleraIntyg;
   document.getElementById("btnSyncNow").onclick = syncPending;
   document.getElementById("btnGpsCapture").onclick = captureGPS;
 
@@ -448,12 +450,19 @@ async function populateOrgFilter() {
 async function loadCertificates() {
   let remote = [];
   if (navigator.onLine) {
-    let query = sb
-      .from("certificates")
-      .select("id, client_id, status, fastighetsbeteckning, kommun, installationsadress, anlaggningsdatum, updated_at, org_id")
-      .order("updated_at", { ascending: false });
-    if (currentOrgFilter) query = query.eq("org_id", currentOrgFilter);
-    const { data, error } = await query;
+    const hamta = () => {
+      let query = sb
+        .from("certificates")
+        .select("id, client_id, status, fastighetsbeteckning, kommun, installationsadress, anlaggningsdatum, updated_at, org_id" + (lasningFinns ? ", locked_at, version" : ""))
+        .order("updated_at", { ascending: false });
+      if (currentOrgFilter) query = query.eq("org_id", currentOrgFilter);
+      return query;
+    };
+    let { data, error } = await hamta();
+    if (error && error.code === "42703" && lasningFinns) {
+      lasningFinns = false; // databasen saknar migration 010: appen fungerar som förut, utan låsning
+      ({ data, error } = await hamta());
+    }
     if (error) console.error(error);
     remote = data || [];
   }
@@ -492,6 +501,8 @@ function renderCertificateList(list) {
   container.innerHTML = list.map(c => {
     let pillClass = c.status === "klar" ? "klar" : "";
     let pillText = c.status === "klar" ? "Klar" : "Utkast";
+    if (c.locked_at) { pillClass = "last"; pillText = "🔒 Låst"; }
+    if (c.version > 1) pillText += ` · v${c.version}`;
     if (c._pendingSync) { pillClass = "pending"; pillText = "Väntar på synk"; }
     return `
       <div class="cert-card" data-id="${c.id || ""}" data-client-id="${c.client_id || ""}">
@@ -1020,6 +1031,7 @@ function wireTypMark() {
 
 async function openEditor(id, clientId) {
   const form = document.getElementById("certForm");
+  lasUppFormular(form);
   form.reset();
   setTimeout(updateGvBerakning, 0);
   setTypMark(form, "");
@@ -1087,6 +1099,7 @@ async function openEditor(id, clientId) {
   updateKommunMail();
   resetGeneratedPdf();
   renderPhotoThumbnails();
+  visaLas();
   showView("editor");
   // Nu syns rutan och har en storlek: ge canvasen rätt mått och rita sparad signatur
   sizeSigCanvas();
@@ -1129,6 +1142,11 @@ function populateFormData(form, data) {
 }
 
 async function saveCertificate(markDone) {
+  if (arLast()) return;
+  if (markDone && lasningFinns) {
+    if (!currentSignatureData()) { alert("Skriv under intyget innan du låser det."); return; }
+    if (!confirm("Intyget låses nu med datum och tid.\n\nDärefter kan varken svar, foton eller underskrift ändras. Blir något fel skapar du en rättelse, och då finns det låsta intyget kvar.\n\nVill du låsa intyget?")) return;
+  }
   const form = document.getElementById("certForm");
   const formData = collectFormData(form);
 
@@ -1151,6 +1169,8 @@ async function saveCertificate(markDone) {
     updated_at: new Date().toISOString(),
   };
 
+  if (markDone && lasningFinns) koaLasning(payload.client_id);
+
   if (navigator.onLine) {
     const { data, error } = await sb
       .from("certificates")
@@ -1158,6 +1178,14 @@ async function saveCertificate(markDone) {
       .select()
       .single();
 
+    if (arLasfel(error)) {
+      taBortLasning(payload.client_id);
+      await idbPut("pending_certificates", payload); // inget går förlorat: synken gör en rättelse av ändringarna
+      sigDirty = false;
+      await syncPending();
+      await goToDashboard();
+      return;
+    }
     if (error) {
       await idbPut("pending_certificates", payload);
       alert("Kunde inte nå servern — intyget sparades lokalt på enheten och synkas automatiskt senare.");
@@ -1171,6 +1199,14 @@ async function saveCertificate(markDone) {
     await idbDelete("pending_certificates", payload.client_id).catch(() => {});
     sigDirty = false;
     await updateSyncBadge();
+    if (markDone && lasningFinns) {
+      const id = data.id;
+      await syncPending(); // skickar upp ev. köade foton och låser sedan
+      await openEditor(id);
+      if (arLast()) alert("Intyget är låst. Nu kan du skapa PDF:en och skicka den till kommunen.");
+      else alert("Intyget är sparat, men inte låst ännu. Det låses så snart alla foton är uppladdade.");
+      return;
+    }
     alert(markDone ? "Intyg markerat som klart och sparat." : "Sparat.");
     await goToDashboard();
     syncPending(); // synka ev. köade foton för detta intyg nu när det har ett server-id
@@ -1179,7 +1215,8 @@ async function saveCertificate(markDone) {
     currentCertificate = { ...currentCertificate, ...payload };
     sigDirty = false;
     await updateSyncBadge();
-    alert("Ingen uppkoppling — intyget sparades lokalt på enheten och synkas automatiskt när du har internet igen.");
+    alert("Ingen uppkoppling — intyget sparades lokalt på enheten och synkas automatiskt när du har internet igen."
+      + (markDone && lasningFinns ? " Då låses det också." : ""));
     await goToDashboard();
   }
 }
@@ -1205,6 +1242,7 @@ async function saveDraftSilently() {
 }
 
 async function onDeleteCertificate() {
+  if (arLast()) return taBortLastIntyg();
   if (!confirm("Ta bort detta intyg permanent? Detta går inte att ångra.")) return;
   const beslutPath = document.getElementById("certForm").elements.beslut_path.value;
   if (beslutPath) sb.storage.from(PHOTO_BUCKET).remove([beslutPath]).catch(() => {});
@@ -1214,6 +1252,7 @@ async function onDeleteCertificate() {
     if (error) { alert("Kunde inte ta bort: " + error.message); return; }
   }
   if (currentCertificate.client_id) {
+    taBortLasning(currentCertificate.client_id);
     await idbDelete("pending_certificates", currentCertificate.client_id).catch(() => {});
     const pendingPhotos = await idbGetAll("pending_photos").catch(() => []);
     await Promise.all(
@@ -2156,6 +2195,7 @@ async function handlePhotoUpload(categoryKey, inputEl) {
 }
 
 async function uploadOnePhoto(categoryKey, file) {
+  if (arLast()) return;
   const compressedBlob = await compressImage(file, 1600, 0.75);
   const photoClientId = generateUUID();
 
@@ -2218,6 +2258,7 @@ async function uploadPhotoDirect(photoClientId, categoryKey, blob) {
 }
 
 async function deletePhoto(photoId) {
+  if (arLast()) return;
   const photo = currentPhotos.find(p => p.id === photoId);
   if (!photo) return;
   if (!confirm("Ta bort detta foto?")) return;
@@ -2256,6 +2297,116 @@ function compressImage(file, maxDim, quality) {
     img.onerror = reject;
     reader.readAsDataURL(file);
   });
+}
+
+// ==================================================================
+// LÅSNING AV KLARA INTYG
+// Själva spärren sitter i databasen (SQL/010_lasning.sql). Det här är bara
+// gränssnittet, så det gör inget om någon kringgår det i webbläsaren.
+// ==================================================================
+
+let lasningFinns = true; // blir false om databasen saknar migration 010
+const LASKO = "intyg_att_lasa";
+
+const arLast = () => !!(currentCertificate && currentCertificate.locked_at);
+const arLasfel = (error) => !!error && error.code === "IL001";
+const lasko = () => { try { return JSON.parse(localStorage.getItem(LASKO)) || []; } catch { return []; } };
+const koaLasning = (clientId) => localStorage.setItem(LASKO, JSON.stringify([...new Set([...lasko(), clientId])]));
+const taBortLasning = (clientId) => localStorage.setItem(LASKO, JSON.stringify(lasko().filter(x => x !== clientId)));
+const lasTid = (iso) => new Date(iso).toLocaleString("sv-SE", { timeZone: "Europe/Stockholm" });
+const kontrollkod = (hash) => (hash || "").slice(0, 16).toUpperCase().replace(/(.{4})(?=.)/g, "$1-");
+
+async function lasKoade() {
+  if (!lasningFinns) return;
+  for (const clientId of lasko()) {
+    const kvar = [
+      ...(await idbGetAll("pending_certificates")).filter(p => p.client_id === clientId),
+      ...(await idbGetAll("pending_photos")).filter(p => p.certificate_client_id === clientId),
+    ];
+    if (kvar.length) continue;
+    const { data: rad, error: e1 } = await sb.from("certificates").select("id, status").eq("client_id", clientId).maybeSingle();
+    if (e1) continue;
+    if (!rad || rad.status !== "klar") { taBortLasning(clientId); continue; }
+    const { data, error } = await sb.rpc("lock_certificate", { p_id: rad.id });
+    if (error) {
+      console.warn("Kunde inte låsa intyg", clientId, error.message);
+      if (error.code === "IL003") { taBortLasning(clientId); alert("Intyget kunde inte låsas: " + error.message); }
+      continue;
+    }
+    taBortLasning(clientId);
+    if (currentCertificate && currentCertificate.client_id === clientId) currentCertificate = data;
+  }
+}
+
+// Ett köat intyg har hunnit låsas på en annan enhet. Ändringarna blir en rättelse i stället för att försvinna.
+async function gorRattelseAvKoat(cert) {
+  const { data: last, error: e1 } = await sb.from("certificates").select("id").eq("client_id", cert.client_id).single();
+  if (e1) throw e1;
+  const { data: nyttId, error: e2 } = await sb.rpc("create_revision", { p_id: last.id });
+  if (e2) throw e2;
+  const { data: ny, error: e3 } = await sb.from("certificates").select("id, client_id, locked_at").eq("id", nyttId).single();
+  if (e3) throw e3;
+  if (ny.locked_at) throw new Error("Rättelsen är också låst"); // ligger kvar i kön, inget skrivs över
+  const { client_id, org_id, created_by, ...andringar } = cert;
+  const { error: e4 } = await sb.from("certificates").update({ ...andringar, status: "utkast", signature_data: null }).eq("id", nyttId);
+  if (e4) throw e4;
+  for (const foto of (await idbGetAll("pending_photos")).filter(p => p.certificate_client_id === client_id)) {
+    await idbPut("pending_photos", { ...foto, certificate_client_id: ny.client_id });
+  }
+  taBortLasning(client_id);
+  await idbDelete("pending_certificates", client_id);
+  alert(`Intyget för ${cert.fastighetsbeteckning || "fastigheten"} var redan låst. Dina ändringar är sparade som en rättelse. Öppna den, kontrollera och skriv under på nytt.`);
+}
+
+function lasUppFormular(form) {
+  form.classList.remove("last");
+  form.querySelectorAll("[data-las]").forEach(el => { el.disabled = false; delete el.dataset.las; });
+}
+
+function visaLas() {
+  const form = document.getElementById("certForm"), last = arLast(), c = currentCertificate;
+  lasUppFormular(form);
+  form.classList.toggle("last", last);
+  if (last) {
+    form.querySelectorAll("input, select, textarea").forEach(el => { if (!el.disabled) { el.disabled = true; el.dataset.las = "1"; } });
+  }
+  const info = document.getElementById("lasInfo");
+  info.classList.toggle("hidden", !last && !(c.version > 1));
+  document.getElementById("lasText").textContent = last
+    ? `🔒 Låst ${lasTid(c.locked_at)}${c.locked_by_name ? " av " + c.locked_by_name : ""}. Version ${c.version}. Kontrollkod ${kontrollkod(c.content_hash)}.`
+    : `Rättelse, version ${c.version}. Det låsta intyget finns kvar. Rätta det som är fel och skriv under på nytt.`;
+  document.getElementById("lasKnappar").classList.toggle("hidden", !last);
+  document.getElementById("btnMarkDone").textContent = lasningFinns ? "Lås och markera klar" : "Spara och markera klar";
+  document.getElementById("btnMarkDone").classList.toggle("hidden", last);
+  document.getElementById("btnSaveCertificate").classList.toggle("hidden", last);
+  document.getElementById("btnPrint").textContent = last ? "Skriv ut" : "Skriv ut utkast";
+  document.getElementById("lasTips").classList.toggle("hidden", last || !lasningFinns);
+  if (last && !(currentProfile.role === "owner" || currentProfile.is_global_admin)) {
+    document.getElementById("btnDeleteCertificate").classList.add("hidden");
+  }
+}
+
+async function onSkapaRattelse() {
+  if (!navigator.onLine) { alert("Att skapa en rättelse kräver internet."); return; }
+  if (!confirm("Skapa en rättelse? Svar och foton kopieras till en ny version som du kan ändra. Det låsta intyget finns kvar.")) return;
+  const { data, error } = await sb.rpc("create_revision", { p_id: currentCertificate.id });
+  if (error) { alert("Kunde inte skapa rättelsen: " + error.message); return; }
+  await openEditor(data);
+}
+
+async function onKontrolleraIntyg() {
+  const { data, error } = await sb.rpc("verify_certificate", { p_id: currentCertificate.id });
+  if (error) { alert("Kunde inte kontrollera intyget: " + error.message); return; }
+  alert(data ? "Allt stämmer. Intyget är oförändrat sedan det låstes." : "Kontrollsumman stämmer inte. Kontakta info@avloppinorr.se.");
+}
+
+async function taBortLastIntyg() {
+  if (!navigator.onLine) { alert("Att ta bort ett låst intyg kräver internet."); return; }
+  if (!confirm("Intyget är låst. Vill du ta bort hela intyget med foton och underskrift? Det går inte att ångra.\n\nSpara PDF:en först om du behöver den. Att intyget har tagits bort loggas.")) return;
+  const { data, error } = await sb.rpc("delete_locked_certificate", { p_id: currentCertificate.id });
+  if (error) { alert("Kunde inte ta bort: " + error.message); return; }
+  if (data && data.length) await sb.storage.from(PHOTO_BUCKET).remove(data);
+  await goToDashboard();
 }
 
 // ==================================================================
@@ -2324,6 +2475,7 @@ async function syncPending() {
           .upsert(cert, { onConflict: "client_id" })
           .select()
           .single();
+        if (arLasfel(error)) { await gorRattelseAvKoat(cert); continue; }
         if (error) throw error;
         await idbDelete("pending_certificates", cert.client_id);
         if (currentCertificate && currentCertificate.client_id === cert.client_id) {
@@ -2366,6 +2518,9 @@ async function syncPending() {
         console.warn("Kunde inte synka foto", photo.client_id, e.message);
       }
     }
+
+    // 3. Lås klara intyg, men först när allt som hör till dem är uppladdat
+    await lasKoade();
   } finally {
     if (btn) btn.disabled = false;
     await updateSyncBadge();

@@ -12,6 +12,12 @@ jobs:
   tester:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_PASSWORD: test }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -25,3 +31,6 @@ jobs:
         run: for f in *.js; do node --check "$f"; done
       - name: Kör testerna
         run: npm test
+      - name: Pröva låsningen i en tom databas
+        run: tests/db/kor.sh
+        env: { PGHOST: localhost, PGUSER: postgres, PGPASSWORD: test, PGDATABASE: postgres }

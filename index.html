@@ -53,7 +53,7 @@
       <li>Tryck <strong>+ Nytt intyg</strong> och <strong>ladda upp kommunens tillståndsbeslut</strong> högst upp – fastighet, ägare, adresser, nummer, handläggare och villkor fylls i automatiskt</li>
       <li>Välj toalettlösning, typ, fabrikat och modell och bocka av kontrollpunkterna. Sluten tank + BDT eller två hus: <strong>+ Lägg till delanläggning 2</strong></li>
       <li>Hämta GPS-position på plats och ta foton under arbetets gång</li>
-      <li>Bocka av villkoren för anläggandet, skriv under och tryck <strong>Spara och markera klar</strong></li>
+      <li>Bocka av villkoren för anläggandet, skriv under och tryck <strong>Lås och markera klar</strong></li>
       <li>Skicka till kommunen: <strong>Skapa PDF</strong> och sedan <strong>Dela till mejl</strong>. Skicka även intyget till leverantören av avloppsanläggningen – det kan vara ett krav för garantin</li>
       <li>Det fungerar utan täckning: allt sparas i enheten och synkas automatiskt när nätet är tillbaka. Vill du skicka upp det direkt trycker du <strong>Synka nu</strong>. Prickarna i verktygsfältet visar om något väntar.</li>
       <li>Du kan jobba på både telefon och dator med samma konto, till exempel fota på plats och göra klart vid datorn. Synka innan du byter enhet.</li>
@@ -312,6 +312,14 @@
     <p class="no-print">Fält markerade med * är obligatoriska</p>
     <p class="print-ref" id="printRef"></p>
   </header>
+
+  <div class="infobox las-info hidden" id="lasInfo">
+    <span id="lasText"></span>
+    <div class="las-knappar no-print" id="lasKnappar">
+      <button type="button" class="btn-ghost" id="btnRattelse">Skapa rättelse</button>
+      <button type="button" class="btn-ghost" id="btnKontrollera">Kontrollera</button>
+    </div>
+  </div>
 
   <form id="certForm" onsubmit="return false;">
 
@@ -1293,7 +1301,11 @@
       <input type="date" name="datum_underskrift" required>
     </div>
 
+    <button type="button" class="submit-btn" id="btnMarkDone">Spara och markera klar</button>
+    <button type="button" class="secondary-btn" id="btnSaveCertificate">Spara utkast</button>
+
     <div class="section-header no-print">Skicka till kommunen</div>
+    <p class="hint no-print hidden" id="lasTips">Lås intyget först. Då får PDF:en datum, tid och kontrollkod från servern. Annars märks den "Ej låst".</p>
     <div class="infobox no-print">
       1. Tryck <strong>Skapa PDF</strong>. Intyget med villkor, foton och underskrift blir en PDF-fil.<br>
       2. Tryck <strong>Dela till mejl</strong> och välj ditt mejlprogram. PDF:en följer med som bilaga, med ärendemening och text ifyllda.<br>
@@ -1311,8 +1323,6 @@
       <a href="#" id="btnMailKommun" class="mail-link disabled">Öppna bara mejlet (bifoga PDF:en själv)</a>
     </p>
 
-    <button type="button" class="submit-btn" id="btnMarkDone">Spara och markera klar</button>
-    <button type="button" class="secondary-btn" id="btnSaveCertificate">Spara utkast</button>
     <button type="button" class="secondary-btn" id="btnDeleteCertificate" style="color:var(--danger);border-color:var(--danger);">Ta bort intyg</button>
 
   </form>
