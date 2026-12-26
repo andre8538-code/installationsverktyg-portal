@@ -1992,6 +1992,9 @@ function kravdaBaddytor(villkor) {
   return ytor.sort((a, b) => b.yta - a.yta).filter((y, i, alla) => !i || alla[i - 1].yta !== y.yta);
 }
 
+// En förklaring måste bestå av ord, inte bara frågetecken eller streck
+const arForklaring = t => (String(t || "").match(/\p{L}/gu) || []).length >= 3;
+
 function findKrockar() {
   const el = _el(), ut = [];
   const fakta = _json(el.beslut_fakta_json.value);
@@ -2063,6 +2066,25 @@ function findKrockar() {
   const avst = faltDolt("spridning_hojd") ? null : _num(el.spridning_hojd.value), gv = uppfyllt("gv_avstand");
   if (avst !== null && avst < 100 && gv && /minst (?:1|en) meter/i.test(gv.text))
     add("gv", `Avståndet till högsta grundvattennivå är ${_fmt(avst, 0)} cm${nr(gv)}`);
+
+  if (avst !== null && avst <= 0 && !ut.some(k => k.id === "gv"))
+    add("gvbadd", `Bäddens botten ligger ${avst < 0 ? `${_fmt(-avst, 0)} cm under` : "i nivå med"} högsta grundvattennivå`, [["gv_hogsta_niva", "Högsta grundvattennivå"]]);
+
+  // Tanken mot grundvattnet, och förankringen som är ibockad mot den som är angiven
+  [1, ...(anl2Aktiv() ? [2] : [])].filter(n => !utanNyTank(n)).forEach(n => {
+    const S = ANL_SLOT[n], m = anlModell(el[S.fab].value, el[S.mod].value), fb = forankringsBedomning(n);
+    if (fb && fb.overGrans)
+      add(`gvtank${n}`, `Tank ${n}: grundvattnet kan stå högre än tillverkarens gräns, ${m.gv_max_mm} mm över tankens botten`,
+        [["gv_hogsta_niva", "Högsta grundvattennivå"], [`t${n}_inlopp_markytan`, `Tank ${n}, inlopp från markytan`]]);
+    const st = getKontrollState(n), punkt = currentKontrollpunkter(n).find(k => /forankring/.test(k.id) && st[k.id] === "ok");
+    const annan = ["gjuten_platta", "balkar", "jordankare", "annat_cb"].some(x => el[`t${n}_${x}`].checked);
+    if (punkt && /förankringsplattor/.test(punkt.text) && !/duk/.test(punkt.text) && el[`t${n}_textilsvepning`].checked && !annan)
+      add(`forankring${n}`, `Tank ${n}: förankringsplattor är avbockade enligt anvisningen, men förankringen är angiven som textilsvepning`, [[`t${n}_textilsvepning`, `Tank ${n}, förankring`]]);
+  });
+
+  const dag = { b: el.beslutsdatum.value, a: el.anlaggningsdatum.value, i: el.bruksdatum.value };
+  if (dag.b && dag.a && dag.a < dag.b) add("datum", `Anläggningen är utförd ${dag.a}, före beslutet ${dag.b}`, [["anlaggningsdatum", "Anläggningsdatum"], ["beslutsdatum", "Beslutsdatum"]]);
+  if (dag.a && dag.i && dag.i < dag.a) add("bruksdatum", `Anläggningen togs i bruk ${dag.i}, före anläggningsdatum ${dag.a}`, [["bruksdatum", "Bruksdatum"]]);
 
   if (!el.gps_lat.value.trim() || !el.gps_lng.value.trim()) add("gps", "GPS-position för anläggningen saknas");
   return ut;
@@ -2174,7 +2196,7 @@ function findMissing() {
       : "tillståndsbeslutet är inte uppladdat");
     missingGroups.push(document.getElementById("beslutFile").closest(".field-group"));
   }
-  if (el.utf_avviker.checked && el.utf_avvikelser.value.trim().length < 3) {
+  if (el.utf_avviker.checked && !arForklaring(el.utf_avvikelser.value)) {
     problems.push("beskriv hur anläggningen avviker");
     missingGroups.push(el.utf_avviker.closest(".field-group"));
   }
@@ -2198,7 +2220,7 @@ function findMissing() {
   krockarVisade = true;
   renderKrockar();
   const forklaring = _json(el.krockar_json.value);
-  const oforklarade = findKrockar().filter(k => (forklaring[k.id] || "").trim().length < 3);
+  const oforklarade = findKrockar().filter(k => !arForklaring(forklaring[k.id]));
   if (oforklarade.length) {
     oforklarade.forEach(k => problems.push(`rätta eller förklara: ${k.text}`));
     missingGroups.push(document.getElementById("krockWrap"));

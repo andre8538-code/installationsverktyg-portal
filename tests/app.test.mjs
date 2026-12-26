@@ -387,3 +387,29 @@ test("uppmätt grundvatten frågas en gång, och luftningsrör jämförs med vil
   assert.deepEqual(fel, []);
   await ctx.close();
 });
+
+test("tank mot grundvattnet, förankring, datum och förklaring utan ord", async () => {
+  const { page, fel, ctx } = await oppnaApp();
+  const r = await page.evaluate(() => {
+    const form = document.getElementById("certForm"), el = form.elements, ut = {};
+    for (let p = form; p; p = p.parentElement) p.classList.remove("hidden");
+    restoreAnlaggning(form, {}); el.form_version.value = "2"; updateGvBerakning();
+    const valj = (n, v) => { el[n].value = v; el[n].dispatchEvent(new Event("change", { bubbles: true })); };
+    const skriv = (o) => Object.entries(o).forEach(([n, v]) => { el[n].value = v; el[n].dispatchEvent(new Event("input", { bubbles: true })); });
+    const krockar = () => Object.fromEntries(findKrockar().map((k) => [k.id, k.text]));
+    valj("anl_typ", "mrv"); valj("anl_fabrikat", "baga"); valj("anl_modell", "baga_bioficient_1"); valj("anl_efter", "Utsläppsbädd");
+    skriv({ t1_inlopp_markytan: "80", gv_hogsta_niva: "0", ub_uk_niva: "0", gps_lat: "1", gps_lng: "2", beslutsdatum: "2026-12-10", anlaggningsdatum: "2026-12-01", bruksdatum: "2026-11-30" });
+    setKontrollState("bf_forankring", "ok"); el.t1_textilsvepning.checked = true;
+    ut.fel = krockar();
+    const kvar = (svar) => { el.krockar_json.value = JSON.stringify(Object.fromEntries(Object.keys(krockar()).map((id) => [id, svar]))); return findMissing().problems.filter((p) => /^rätta eller förklara/.test(p)).length; };
+    ut.fragetecken = kvar("???????"); ut.ord = kvar("Beställarens val");
+    skriv({ gv_hogsta_niva: "-150", anlaggningsdatum: "2026-12-10", bruksdatum: "2026-12-10" }); el.t1_textilsvepning.checked = false;
+    ut.ratt = krockar();
+    return ut;
+  });
+  assert.deepEqual(Object.keys(r.fel).sort(), ["bruksdatum", "datum", "forankring1", "gvbadd", "gvtank1"]);
+  assert.match(r.fel.gvtank1, /1\s?330 mm/); assert.match(r.fel.datum, /2026-12-01, före beslutet 2026-12-10/);
+  assert.deepEqual([r.fragetecken, r.ord, r.ratt], [5, 0, {}]);
+  assert.deepEqual(fel, []);
+  await ctx.close();
+});
