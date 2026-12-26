@@ -1869,13 +1869,15 @@ function findKrockar() {
   const v = getVillkor().filter(x => x.grupp === "anlaggande" && x.ok);
   const uppfyllt = typ => v.find(x => x.typ === typ);
   const nr = x => (x ? `, men villkor ${x.nr} är markerat som uppfyllt` : "");
-  const add = (id, text) => ut.push({ id, text });
+  const add = (id, text, falt = []) => ut.push({ id, text, falt }); // falt = frågorna som krockar
 
   if (el.ror_fackmannamassigt.value === "Nej") add("ror", "Rörledningarna är inte fackmannamässigt lagda" + nr(uppfyllt("fackmanna")));
   const vent = uppfyllt("ventilation");
   if (el.ventilation_verifierad.value === "Nej" && vent) add("ventilation", "Ventilationen är inte verifierad" + nr(vent));
-  if (el.sa_luftning.value === "Över tak" && ["t1_ventilerad", "t2_ventilerad", "t3_ventilerad"].some(n => el[n].value === "Nej"))
-    add("luftning", "Luftningen är angiven över tak, men en tanks tilloppsledning är inte ventilerad över tak");
+  const ejTak = [1, 2, 3].filter(n => el[`t${n}_ventilerad`].value === "Nej");
+  if (el.sa_luftning.value === "Över tak" && ejTak.length)
+    add("luftning", `Tank ${ejTak.join(" och ")}: "Tilloppsledning ventilerad över tak" är Nej, men "Luftning av slamavskiljare/reningsverk" är Över tak`,
+      [...ejTak.map(n => [`t${n}_ventilerad`, `Tank ${n}`]), ["sa_luftning", "Luftning"]]);
 
   const larm = v.find(x => x.typ === "larm" && /pump/i.test(x.text));
   const ingenPump = /^Ingen pump/.test(el.pump_placering.value);
@@ -1925,6 +1927,17 @@ function renderKrockar() {
       resetGeneratedPdf();
     };
     box.appendChild(rad);
+    k.falt.forEach(([namn, text]) => {
+      const knapp = document.createElement("button");
+      knapp.type = "button"; knapp.className = "btn-ghost"; knapp.textContent = `Gå till ${text}`;
+      knapp.style.cssText = "margin:0 0.5rem 0.6rem 0;";
+      knapp.onclick = () => {
+        const fg = document.querySelector(`#certForm [name="${namn}"]`).closest(".field-group");
+        fg.classList.add("missing");
+        fg.scrollIntoView({ behavior: "smooth", block: "center" });
+      };
+      box.appendChild(knapp);
+    });
   });
 }
 

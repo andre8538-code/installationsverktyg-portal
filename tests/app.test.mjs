@@ -226,3 +226,26 @@ test("svar som krockar måste rättas eller förklaras", async () => {
   assert.deepEqual(fel, []);
   await ctx.close();
 });
+
+test("krock om luftning pekar ut tanken och försvinner när svaret rättas", async () => {
+  const { page, fel, ctx } = await oppnaApp();
+  const r = await page.evaluate(() => {
+    const form = document.getElementById("certForm"), el = form.elements, ut = {};
+    restoreAnlaggning(form, {});
+    const klick = (n, v) => [...el[n]].find((x) => x.value === v).click();
+    const text = () => document.getElementById("krockList").textContent;
+    el.gps_lat.value = "1"; el.gps_lng.value = "2";
+    klick("sa_luftning", "Över tak"); klick("t1_ventilerad", "Nej");
+    krockarVisade = true; renderKrockar();
+    ut.text = text();
+    [...document.querySelectorAll("#krockList button")].find((b) => b.textContent === "Gå till Tank 1").click();
+    ut.rod = !!el.t1_ventilerad[0].closest(".field-group.missing");
+    klick("t1_ventilerad", "Ja");
+    ut.efter = text(); ut.kvar = findKrockar().length;
+    return ut;
+  });
+  assert.match(r.text, /Tank 1: "Tilloppsledning ventilerad över tak" är Nej/);
+  assert.ok(r.rod); assert.equal(r.efter, ""); assert.equal(r.kvar, 0);
+  assert.deepEqual(fel, []);
+  await ctx.close();
+});
